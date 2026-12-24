@@ -15,14 +15,14 @@ Peta direktori:
 
 | Path | Isi |
 | --- | --- |
-| `app/src/main/assets/channels.json` | katalog hasil generate, 11.724 channel / 15.610 stream / 7.581 terverifikasi |
+| `app/src/main/assets/channels.json` | katalog hasil generate, 11.724 channel / 16.020 stream / 7.543 terverifikasi |
 | `tools/check_streams.py` | probe setiap stream sampai ada media yang bisa diunduh, output `build/health.json` |
 | `tools/test_fetch_channels.py` | unit test Python untuk parsing M3U, dedupe, dan penerapan health |
 | `.github/workflows/stream-health.yml` | probe 4 shard mingguan/manual, artifact health |
 | `app/src/main/java/com/rollinkxx/lumentv/data` | pembacaan katalog, indeks kategori/negara, favorit dan riwayat |
 | `app/src/main/java/com/rollinkxx/lumentv/ui` | layar Compose: home, list, search, player, komponen |
 | `app/src/test` | unit test JVM, termasuk validasi aset katalog asli |
-| `app/src/androidTest` | instrumented test dengan HLS lokal di `androidTest/assets` |
+| `app/src/androidTest` | instrumented test HLS lokal + `RealStreamPlaybackTest` dengan internet nyata |
 | `tools/fetch_channels.py` | regenerate katalog, deterministik |
 | `tools/render_brand_assets.py` | generate ikon adaptive, PNG legacy, banner TV |
 | `.github/workflows/ci.yml` | unit test Python, build, unit test, lint, artifact APK |
@@ -55,14 +55,18 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
   dan `sdk.dir=/opt/android-sdk` di `local.properties`. `assembleDebug`,
   `testDebugUnitTest`, `lintDebug`, dan `assembleDebugAndroidTest` sudah terbukti lulus
   lokal setelah pemasangan itu. Gate akhir tetap run GitHub Actions.
-- Health run pertama 24 Desember 2026 (run id 51613670949) memeriksa 11.724 channel:
-  7.581 ok, 4.143 fail, shard terlama 736,9 detik dengan 64 thread. Kegagalan terbanyak:
-  playlist 1522, transport 1349, variant 911, segmen 298, manifest 46.
+- Health run terakhir 24 Desember 2026 (run id 51624635615, head 38fae8c) memeriksa
+  11.724 channel: 7.543 ok, 4.181 fail, shard terlama 277,0 detik dengan 64 thread.
+  Kegagalan terbanyak: playlist 1544, transport 1360, variant 915, segmen 298, manifest 46.
+  Run sebelumnya (51613670949) memberi 7.581 ok dengan shard terlama 736,9 detik; angka
+  berubah antar-run karena jaringan, jadi katalog harus memakai laporan run yang dipilih.
+- Probe dan pemutaran nyata bergantung pada jaringan runner GitHub (AS). Satu channel bisa
+  `ok` di probe lalu gagal diputar, atau sebaliknya.
 - `workflow_dispatch` lewat `gh workflow run` gagal 404 bila file workflow belum ada di
   branch default. Saat mengembangkan workflow baru, tambahkan trigger `push` sementara ke
   branch kerja, jalankan, lalu hapus trigger itu sebelum merge.
-- Stream terverifikasi per sumber: iptv-org 6.878 dari 10.183 channel, free-tv 547 dari
-  1.049, guovin 156 dari 492. Probe berjalan dari runner GitHub di Amerika Serikat.
+- Stream terverifikasi per sumber pada run 51624635615: iptv-org 6.840 dari 10.183
+  channel, free-tv 549 dari 1.049, guovin 154 dari 492.
 - Regenerasi katalog deterministik bila `--snapshot-dir` dan laporan health yang sama
   dipakai: dua kali `fetch_channels.py --snapshot-dir ... --health ...` menghasilkan byte
   identik (`cmp` lulus).
@@ -72,6 +76,17 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
   dikembalikan ke `BRIGHTNESS_OVERRIDE_NONE` di `onDestroy`.
 - Kontrol player memakai overlay yang hilang otomatis setelah 4 detik; slider kecerahan dan
   volume adalah custom composable yang menangani sentuh dan tombol arah D-pad.
+- PiP: `PlayerActivity` memakai `supportsPictureInPicture`, rasio 16:9, source rect hint
+  dari `PlayerViewModel.videoSourceRectHint()`, `setAutoEnterEnabled(true)` di API 31+, dan
+  `onUserLeaveHint` untuk API 24-30. Tombol Perkecil hanya muncul bila perangkat punya
+  `FEATURE_PICTURE_IN_PICTURE` dan bukan TV. Saat PiP, overlay disembunyikan dan player
+  tidak dilepas; ON_STOP ditunda 500 ms lalu dibatalkan bila PiP aktif, karena callback PiP
+  bisa datang setelah onStop. `onDestroy` melepas player.
+- Screenshot test sekarang ditulis dengan `screencap` ke `/sdcard/Download/lumentv` lalu
+  di-pull ke artifact, sehingga bertahan setelah `connectedAndroidTest` meng-uninstall app.
+- `RealStreamPlaybackTest` memutar 8 channel `health=ok` dengan latensi terendah memakai
+  jaringan emulator dan menulis `/sdcard/Download/lumentv/real-stream.json`; lulus bila
+  minimal satu channel benar-benar siap. Ini satu-satunya test yang menyentuh internet.
 - URL sumber tambahan yang sudah dicek HTTP 200 dan isinya playlist: Free-TV
   `raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8` dan Guovin
   `raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u`.
@@ -87,12 +102,9 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
 - Google tidak menyediakan `system-images;android-34;android-tv;x86_64`. Image android-tv API 34
   hanya `x86` dan `arm64-v8a`; `x86_64` tersedia mulai API 36. Karena itu AVD TV memakai API 36
   dengan profil `tv_1080p`, sedangkan AVD HP memakai API 34 `google_apis`.
-- `connectedAndroidTest` meng-uninstall aplikasi setelah test. Screenshot bukti diambil dengan
-  `adb exec-out screencap` setelah APK dipasang ulang.
-- Instrumented test memakai HLS lokal dari `androidTest/assets`, bukan stream internet, supaya
-  tidak flaky. Pemutaran stream nyata belum pernah diverifikasi otomatis.
-- Regenerasi katalog deterministik: `python3 tools/fetch_channels.py --output /tmp/x.json
-  --generated-at <tanggal>` menghasilkan byte identik dengan aset bila data sumber sama.
+- `connectedAndroidTest` meng-uninstall aplikasi setelah test. Skrip runner mem-pull
+  `/sdcard/Download/lumentv` (screenshot + real-stream.json) sebelum reinstall, lalu mengambil
+  screenshot launch dengan `adb exec-out screencap` setelah APK dipasang ulang.
 
 ## Penandatanganan rilis
 

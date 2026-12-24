@@ -9,7 +9,7 @@ playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar channel 
 tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata sebelum ditandai
 terverifikasi.
 
-## Fitur v1.1
+## Fitur v1.2
 
 - Beranda dengan hero bergradien, statistik katalog, kolom pencarian, chip kategori dan
   negara, serta daftar channel pilihan.
@@ -29,6 +29,12 @@ terverifikasi.
   ditutup.
 - Rotasi layar mengikuti pengguna di HP (tidak ada pemaksaan landscape); player TV tetap
   landscape.
+- Minimize ala picture-in-picture di HP: tombol Perkecil berikon di kontrol player, masuk
+  PiP otomatis saat menekan Home (API 31+ memakai auto-enter, versi lama memakai
+  `onUserLeaveHint`), rasio 16:9 dengan source rect hint video. Saat PiP, playback lanjut
+  dan overlay kontrol/slider disembunyikan. Expand mengembalikan full screen dengan channel
+  dan posisi playback yang sama; menutup PiP menghentikan playback dan melepas player.
+  Perangkat tanpa `FEATURE_PICTURE_IN_PICTURE` tidak menampilkan tombol dan tidak crash.
 - Satu codebase, dua layout: Compose for TV (`androidx.tv:tv-material`) dan Material3.
 
 ## Sumber data
@@ -89,6 +95,24 @@ Langkah ini mengurutkan stream terverifikasi di depan, mengisi `health` (`ok`/`f
 `unknown`), `latencyMs`, dan `verifiedAt`, lalu membuang stream gagal bila channel itu
 punya stream lain yang ok. Channel dengan minimal satu stream ok dihitung terverifikasi.
 
+## Uji pemutaran dengan internet nyata
+
+Probe health membuktikan stream bisa diunduh, tetapi bukan bukti aplikasi benar-benar
+memutar. `RealStreamPlaybackTest` menutup celah itu: test instrumented mengambil 8 channel
+`health=ok` dengan latensi probe terendah, membuka `PlayerActivity` untuk masing-masing, dan
+menunggu state siap atau gagal memakai jaringan emulator yang nyata. Hasil per channel
+ditulis ke `/sdcard/Download/lumentv/real-stream.json` (bertahan setelah uninstall) dan
+diunggah sebagai artifact `emulator-phone`/`emulator-tv`.
+
+Test ini lulus bila minimal satu channel benar-benar diputar, sehingga kegagalan jaringan
+emulator tidak lolos diam-diam. Daftar channel yang berhasil/gagal beserta URL dan waktu
+tempuhnya dilaporkan di artifact dan PR.
+
+Untuk PiP, test yang sama memeriksa masuknya PiP lewat tombol, playback yang tetap hidup,
+overlay yang hilang, serta state yang utuh saat keluar PiP. Test auto-enter memakai keyevent
+Home. Screenshot diambil dengan `screencap` ke `/sdcard/Download/lumentv/screenshots`
+sehingga ikut terunggah.
+
 ## Stack dan keputusan SDK
 
 | Komponen | Versi |
@@ -102,7 +126,7 @@ punya stream lain yang ok. Channel dengan minimal satu stream ok dihitung terver
 | Coil | 2.7.0 |
 | compileSdk / targetSdk | 35 |
 | minSdk | 24 |
-| versionCode / versionName | 2 / 1.1.0 |
+| versionCode / versionName | 3 / 1.2.0 |
 
 `minSdk 24` dipilih karena Compose, Media3, dan Compose for TV mendukung API 21+, sementara
 Android TV yang masih dipakai sehari-hari umumnya API 24+. `compileSdk`/`targetSdk 35`
@@ -160,14 +184,14 @@ python3 tools/fetch_channels.py --extra-source mysrc=https://example.com/list.m3
 Dengan `--snapshot-dir`, unduhan disimpan dan dipakai ulang, sehingga menjalankan ulang
 script pada snapshot dan laporan health yang sama menghasilkan byte identik.
 
-Hasil saat ini: 11.724 channel, 15.610 stream, 7.581 channel terverifikasi, 30 kategori,
+Hasil saat ini: 11.724 channel, 16.020 stream, 7.543 channel terverifikasi, 30 kategori,
 184 negara.
 
 | Sumber | Channel | Terverifikasi |
 | --- | --- | --- |
-| iptv-org | 10.183 | 6.878 |
-| free-tv | 1.049 | 547 |
-| guovin | 492 | 156 |
+| iptv-org | 10.183 | 6.840 |
+| free-tv | 1.049 | 549 |
+| guovin | 492 | 154 |
 
 ## Ikon dan banner
 
@@ -203,9 +227,11 @@ izinkan pemasangan dari sumber tidak dikenal.
   dibuang bila ada yang ok, channel tanpa hasil tetap `unknown`).
 - Instrumented test (`app/src/androidTest`): alur beranda -> kategori -> daftar channel ->
   kembali, membuka player dari daftar channel, pemutaran HLS lokal sampai state siap,
-  slider kecerahan dan volume muncul bersama kontrol lalu hilang otomatis, dan rotasi tidak
-  dipaksa landscape di HP (activity tidak dibuat ulang). Semua media uji berasal dari
-  `androidTest/assets`; tidak ada dependensi ke stream internet.
+  slider kecerahan dan volume muncul bersama kontrol lalu hilang otomatis, rotasi tidak
+  dipaksa landscape di HP (activity tidak dibuat ulang), PiP lewat tombol dan lewat Home
+  (playback lanjut, overlay hilang, state utuh saat expand), serta pemutaran channel
+  terverifikasi dengan internet nyata. Test fungsional memakai media lokal
+  `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 
 ## CI
 

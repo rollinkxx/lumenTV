@@ -140,6 +140,52 @@ class PlayerControlsTest {
     }
 
     @Test
+    fun homeKeyAutoEntersPictureInPictureWhenSupported() {
+        launchPlayer().use { scenario ->
+            var supportsPip = false
+            scenario.onActivity { activity ->
+                supportsPip = activity.packageManager
+                    .hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+            }
+            if (!supportsPip) return@use
+
+            var hasStreams = false
+            val streamDeadline = SystemClock.elapsedRealtime() + 20_000
+            while (SystemClock.elapsedRealtime() < streamDeadline) {
+                scenario.onActivity { activity ->
+                    hasStreams = activity.viewModel.state.value.streams.isNotEmpty()
+                }
+                if (hasStreams) break
+                Thread.sleep(200)
+            }
+            assertTrue("player belum menyiapkan stream lokal", hasStreams)
+
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                "input keyevent 3",
+            ).close()
+
+            var inPip = false
+            val deadline = SystemClock.elapsedRealtime() + PIP_TIMEOUT_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { activity -> inPip = activity.isInPictureInPictureMode }
+                if (inPip) break
+                Thread.sleep(200)
+            }
+            assertTrue("Home tidak masuk picture-in-picture otomatis", inPip)
+
+            var playbackAlive = false
+            scenario.onActivity { activity ->
+                val state = activity.viewModel.state.value
+                playbackAlive = state.streams.isNotEmpty() &&
+                    (state.isPlaying || state.isReady || state.isBuffering)
+            }
+            assertTrue("playback berhenti saat auto-enter PiP", playbackAlive)
+            composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER).assertCountEquals(0)
+            captureScreenshot("10-auto-pip")
+        }
+    }
+
+    @Test
     fun playerOnlyForcesLandscapeOnTelevision() {
         var isTv = false
         var identityBefore = 0

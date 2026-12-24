@@ -65,6 +65,7 @@ class PlayerActivity : ComponentActivity() {
                     isInPictureInPicture = pictureInPicture.value,
                     onMinimize = if (canMinimize) ::enterMinimized else null,
                     onReadyForPictureInPicture = ::refreshPictureInPictureParams,
+                    isInPictureInPictureNow = { pictureInPicture.value || isInPictureInPictureMode },
                     onClose = { finish() },
                 )
             }
@@ -83,12 +84,17 @@ class PlayerActivity : ComponentActivity() {
     /** Shrinks the player into the system picture-in-picture window. */
     fun enterMinimized() {
         if (!canMinimize || !viewModel.hasActivePlayback()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        // Mark the transition before the system callback so an onStop that arrives
+        // first does not release the player.
+        pictureInPicture.value = true
+        val entered: Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             enterPictureInPictureMode(pictureInPictureParams())
         } else {
             @Suppress("DEPRECATION")
             enterPictureInPictureMode()
+            true
         }
+        if (!entered) pictureInPicture.value = false
     }
 
     private fun refreshPictureInPictureParams() {

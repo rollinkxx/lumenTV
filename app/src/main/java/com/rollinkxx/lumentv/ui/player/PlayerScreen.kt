@@ -34,8 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +68,9 @@ import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -78,14 +80,24 @@ fun PlayerScreen(
     isInPictureInPicture: Boolean = false,
     onMinimize: (() -> Unit)? = null,
     onReadyForPictureInPicture: (() -> Unit)? = null,
+    isInPictureInPictureNow: () -> Boolean = { isInPictureInPicture },
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onHostStart() }
-    val inPictureInPicture by rememberUpdatedState(isInPictureInPicture)
+    val stopScope = rememberCoroutineScope()
+    var stopJob by remember { mutableStateOf<Job?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        stopJob?.cancel()
+        viewModel.onHostStart()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        // Keep the player alive while the activity is only paused into PiP.
-        if (!inPictureInPicture) viewModel.onHostStop()
+        // PiP pauses the activity before the system reports PiP mode, so wait a
+        // beat and keep the player (and playback position) when PiP took over.
+        stopJob?.cancel()
+        stopJob = stopScope.launch {
+            delay(PIP_STOP_GRACE_MS)
+            if (!isInPictureInPictureNow()) viewModel.onHostStop()
+        }
     }
 
     val context = LocalContext.current
@@ -441,3 +453,4 @@ private fun Context.findActivity(): Activity? {
 }
 
 private const val CONTROLS_TIMEOUT_MS = 4_000L
+private const val PIP_STOP_GRACE_MS = 500L
