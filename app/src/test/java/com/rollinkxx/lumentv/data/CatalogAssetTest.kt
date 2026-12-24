@@ -77,7 +77,10 @@ class CatalogAssetTest {
 
     @Test
     fun streamsAreUniquePerChannelAndTrackTheirSource() {
-        val sources = setOf("iptv-org", "free-tv", "guovin", "iptv-org-id", "free-tv-id", "indoiptv")
+        val sources = setOf(
+            "iptv-org", "free-tv", "guovin", "iptv-org-id", "free-tv-id", "indoiptv",
+            "dhanytv", "tvdigital", "iptvid", "iptv-indonesia", "indonesia-master",
+        )
         var mergedChannels = 0
         for (channel in catalog.channels) {
             val urls = channel.streams.map { it.url }
@@ -95,8 +98,9 @@ class CatalogAssetTest {
 
     @Test
     fun healthFieldsAreConsistent() {
-        val allowed = setOf("ok", "fail", "unknown")
+        val allowed = setOf("ok", "geo", "dead", "unknown")
         var verified = 0
+        var geo = 0
         for (channel in catalog.channels) {
             for (stream in channel.streams) {
                 val health = stream.health
@@ -117,8 +121,36 @@ class CatalogAssetTest {
                 )
                 assertTrue("${channel.id} terverifikasi tanpa verifiedAt", channel.verifiedAt != null)
             }
+            if (channel.isGeo) {
+                geo++
+                assertTrue(
+                    "${channel.id} geo tapi tidak punya stream geo",
+                    channel.streams.any { it.isGeo },
+                )
+            }
         }
         assertEquals(catalog.stats.verifiedChannels, verified)
+        assertEquals(catalog.stats.geoChannels, geo)
+        assertEquals(catalog.stats.visibleChannels, catalog.stats.verifiedChannels + catalog.stats.geoChannels)
+    }
+
+    @Test
+    fun targetIndonesianChannelsAreVisibleWithAStatus() {
+        val targets = setOf(
+            "RCTI", "SCTV", "INDOSIAR", "TRANS TV", "TRANS7", "MNCTV", "GTV", "NET",
+            "RTV", "KOMPAS TV", "CNN INDONESIA", "NUSANTARA TV", "GARUDA TV", "DAAI TV",
+        )
+        val indonesia = catalog.channels.filter { it.country == "ID" }
+        val names = indonesia.map { it.name.uppercase() }.toSet()
+        val missing = targets - names
+        assertTrue("channel target tidak ada: $missing", missing.isEmpty())
+        for (name in targets - "DAAI TV") {
+            val channel = indonesia.first { it.name.uppercase() == name }
+            assertTrue("$name tidak terlihat di filter default (${channel.health})", channel.isVisible)
+        }
+        // No public DAAI TV stream survived the probe; it stays in Semua as dead.
+        val daai = indonesia.first { it.name.uppercase() == "DAAI TV" }
+        assertEquals("dead", daai.health)
     }
 
     @Test

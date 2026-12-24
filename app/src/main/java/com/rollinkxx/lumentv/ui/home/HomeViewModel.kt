@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rollinkxx.lumentv.AppContainer
 import com.rollinkxx.lumentv.data.ChannelCatalog
+import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.ChannelFilters
 import com.rollinkxx.lumentv.data.model.CategoryInfo
 import com.rollinkxx.lumentv.data.model.Channel
@@ -23,9 +24,11 @@ data class HomeUiState(
     val countries: List<CountryInfo> = emptyList(),
     val totalChannels: Int = 0,
     val verifiedChannels: Int = 0,
+    val geoChannels: Int = 0,
+    val visibleChannels: Int = 0,
     val favoritesCount: Int = 0,
     val historyCount: Int = 0,
-    val verifiedOnly: Boolean = true,
+    val filter: ChannelFilter = ChannelFilter.VERIFIED,
     val featured: List<Channel> = emptyList(),
     val featuredCount: Int = 0,
     val indonesia: List<Channel> = emptyList(),
@@ -66,6 +69,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                             countries = prioritizeCountries(loaded.countries),
                             totalChannels = loaded.channels.size,
                             verifiedChannels = loaded.verifiedChannels.size,
+                            geoChannels = loaded.geoChannels.size,
+                            visibleChannels = loaded.visibleChannels.size,
                         )
                     }
                     refreshFeatured()
@@ -76,33 +81,28 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun setVerifiedOnly(verifiedOnly: Boolean) {
-        if (_state.value.verifiedOnly == verifiedOnly) return
-        _state.update { it.copy(verifiedOnly = verifiedOnly) }
+    fun setFilter(filter: ChannelFilter) {
+        if (_state.value.filter == filter) return
+        _state.update { it.copy(filter = filter) }
         refreshFeatured()
     }
 
     private fun refreshFeatured() {
         val loaded = catalog ?: return
-        val verifiedOnly = _state.value.verifiedOnly
+        val filter = _state.value.filter
         viewModelScope.launch {
             val (featured, count, indonesia) = withContext(Dispatchers.Default) {
-                val pool = ChannelFilters.apply(loaded.channels, verifiedOnly)
-                val ordered = if (verifiedOnly) {
+                val pool = ChannelFilters.apply(loaded.channels, filter)
+                val ordered = pool.sortedWith(channelOrder)
+                val local = if (filter == ChannelFilter.INDONESIA) {
                     pool
                 } else {
-                    pool.sortedWith(compareByDescending<Channel> { it.isVerified })
-                }
-                val local = ChannelFilters.apply(loaded.inCountry(INDONESIA), verifiedOnly)
-                val localOrdered = if (verifiedOnly) {
-                    local
-                } else {
-                    local.sortedWith(compareByDescending<Channel> { it.isVerified })
+                    ChannelFilters.apply(loaded.inCountry(INDONESIA), filter)
                 }
                 Triple(
                     ordered.take(FEATURED_LIMIT),
                     pool.size,
-                    localOrdered.take(INDONESIA_LIMIT),
+                    local.sortedWith(indonesiaOrder).take(INDONESIA_LIMIT),
                 )
             }
             _state.update {
@@ -118,7 +118,23 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private companion object {
         const val FEATURED_LIMIT = 30
-        const val INDONESIA_LIMIT = 14
-        const val INDONESIA = "ID"
+        const val INDONESIA_LIMIT = 24
+        const val INDONESIA = ChannelFilters.INDONESIA
+
+        val PRIORITY_NAMES = listOf(
+            "RCTI", "SCTV", "INDOSIAR", "TRANS TV", "TRANS7", "MNCTV", "GTV", "NET",
+            "RTV", "KOMPAS TV", "CNN INDONESIA", "NUSANTARA TV", "GARUDA TV", "DAAI TV",
+        )
+
+        val channelOrder = compareByDescending<Channel> { it.isVerified }
+            .thenBy { it.name.lowercase() }
+
+        val indonesiaOrder = compareBy<Channel> {
+            val name = it.name.uppercase()
+            PRIORITY_NAMES.indexOfFirst { priority -> name == priority }.let { index ->
+                if (index < 0) PRIORITY_NAMES.size else index
+            }
+        }.thenByDescending { it.isVerified }
+            .thenBy { it.name.lowercase() }
     }
 }

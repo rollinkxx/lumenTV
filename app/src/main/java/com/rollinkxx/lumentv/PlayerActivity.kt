@@ -42,6 +42,7 @@ class PlayerActivity : ComponentActivity() {
                 container = container,
                 channelId = intent.getStringExtra(EXTRA_CHANNEL_ID),
                 directUrl = intent.getStringExtra(EXTRA_STREAM_URL),
+                directUrls = intent.getStringArrayListExtra(EXTRA_STREAM_URLS).orEmpty(),
                 directTitle = intent.getStringExtra(EXTRA_TITLE),
             )
         }
@@ -225,6 +226,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_STREAM_URLS = "stream_urls"
         const val EXTRA_CHANNEL_ID = "extra_channel_id"
         const val EXTRA_STREAM_URL = "extra_stream_url"
         const val EXTRA_TITLE = "extra_title"

@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -427,6 +428,34 @@ fun PlayerScreen(
             }
         }
 
+        if (!isInPictureInPicture && state.isTryingNextStream && state.failure == null) {
+            Surface(
+                color = Color(0xCC141C2E),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isTv) 88.dp else 64.dp)
+                    .testTag(TestTags.PLAYER_TRYING_STREAM),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = LumenColors.Gold,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.player_trying_stream),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
         if (!isInPictureInPicture && state.isBuffering && state.failure == null) {
             Column(
                 modifier = Modifier
@@ -472,7 +501,7 @@ fun PlayerScreen(
                 Text(
                     text = when (state.failure) {
                         PlayerFailure.NoStream -> stringResource(R.string.player_no_stream)
-                        else -> stringResource(R.string.player_error_hint)
+                        else -> stringResource(R.string.player_all_streams_failed)
                     },
                     color = LumenColors.TextSecondary,
                     style = MaterialTheme.typography.bodyMedium,
@@ -480,7 +509,11 @@ fun PlayerScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionButton(isTv = isTv, onClick = viewModel::retry) {
+                    ActionButton(
+                        isTv = isTv,
+                        onClick = viewModel::retry,
+                        modifier = Modifier.testTag(TestTags.PLAYER_RETRY),
+                    ) {
                         Text(text = stringResource(R.string.retry))
                     }
                     ActionButton(isTv = isTv, onClick = onClose) {

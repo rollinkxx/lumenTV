@@ -71,6 +71,32 @@ Aturan tetap dari pemilik repo:
   Angka berubah antar-run karena jaringan, jadi katalog harus memakai laporan run yang
   dipilih dan channel yang hilang dari API dibawa lewat `--carry-over` supaya katalog tidak
   menyusut.
+- Health run 51676514836 (24 Desember 2026) memakai katalog kandidat 13.562 channel /
+  20.369 stream dan memeriksa semua stream per channel: 9.421 ok, 1.040 geo, 3.101 dead,
+  durasi shard terpanjang 745,5 detik. Katalog final 13.562 channel / 18.970 stream setelah
+  dibatasi 3 stream. Indonesia 266 channel: 133 ok, 44 geo, 89 dead. RCTI, Trans TV, MNCTV,
+  CNN Indonesia, dan GTV geo; SCTV, Indosiar, Trans7, NET, RTV, Kompas TV, Nusantara TV,
+  Garuda TV ok. DAAI TV dead karena semua URL publik DNS gagal atau 404, jadi tidak tersedia.
+- Klasifikasi per stream: HTTP 401/403/451 = geo; HTTP 404/410, DNS gagal, playlist/manifest
+  invalid, dan kegagalan lain = dead; transport/timeout pada host Indonesia (`.id`, dens.tv,
+  cnbcindonesia.com, detik.com, mncmedia.co.id, 202.150.172.*) = geo. Laporan health memuat
+  `streams` per channel dan summary `ok`/`geo`/`dead`; katalog menyimpan `health` per stream,
+  mengurutkan ok/geo/unknown/dead, dan tidak membuang stream gagal.
+- Sumber Indonesia tambahan yang sudah dicek HTTP 200: dhanytv (2.505 entry), tvdigital
+  (124), iptvid (295), iptv-indonesia (101), indonesia-master (1.402). Per-source summary
+  ada di `stats.sourceSummary`; channel bisa dihitung di beberapa sumber.
+- Filter default bernama Terverifikasi tetapi menampilkan ok+geo. Chip ketiga Indonesia
+  memfilter negara ID pada himpunan yang sama. Badge geo memakai teks "Perlu jaringan
+  Indonesia" untuk negara ID dan "Akses terbatas" untuk host non-ID.
+- Player menyimpan URL stream terakhir yang mencapai STATE_READY per channel di DataStore
+  (`lumentv_playback`), mencoba URL itu lebih dulu, menampilkan indikator "Mencoba stream
+  lain…" saat fallback, dan menampilkan pesan gagal total + tombol Coba lagi.
+- Logo channel memakai Coil `AsyncImage`; saat URL kosong atau gagal, avatar inisial
+  berwarna tetap terlihat (bukan lingkaran hitam).
+- Versi v1.3.1 memakai versionCode 5 agar cache katalog lama tidak dipakai. APK release
+  unsigned lokal 4.050.836 byte dengan satu `classes.dex` 4.026.272 byte dan aset katalog
+  1.191.071 byte.
+
 - Probe dan pemutaran nyata bergantung pada jaringan runner GitHub (AS). Satu channel bisa
   `ok` di probe lalu gagal diputar, atau sebaliknya.
 - `workflow_dispatch` lewat `gh workflow run` gagal 404 bila file workflow belum ada di

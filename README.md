@@ -4,25 +4,30 @@ LumenTV adalah aplikasi Android untuk menonton channel TV streaming gratis dari 
 dunia. Tanpa login, tanpa iklan, tanpa analytics. Antarmuka Bahasa Indonesia, berjalan di
 HP Android dan Google TV / Android TV.
 
-Data channel berasal dari API publik [iptv-org](https://github.com/iptv-org/iptv) dan dua
-playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar channel bisa dibuka
-tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata sebelum ditandai
-terverifikasi.
+Data channel berasal dari API publik [iptv-org](https://github.com/iptv-org/iptv) dan
+sepuluh playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar channel bisa
+dibuka tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata dan diberi status
+per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi jaringan Indonesia), atau `dead`.
 
-## Fitur v1.3
+## Fitur v1.3.1
 
 - Beranda dengan hero bergradien, statistik katalog, kolom pencarian, section Indonesia,
   chip kategori dan negara (chip Indonesia di urutan depan), serta daftar channel pilihan.
-- Filter Terverifikasi aktif secara bawaan di beranda, daftar channel, dan hasil pencarian;
-  toggle Semua menampilkan seluruh channel.
-- Kartu channel dengan logo bulat, nama, negara, badge kualitas, dan badge Terverifikasi.
+- Filter Terverifikasi aktif secara bawaan dan menampilkan channel `ok` maupun `geo`.
+  Toggle berisi Terverifikasi, Indonesia, dan Semua. Channel geo memakai badge emas
+  "Perlu jaringan Indonesia" (atau "Akses terbatas" untuk host non-Indonesia), sedangkan
+  channel ok memakai badge Terverifikasi.
+- Kartu channel dengan logo bulat, nama, negara, badge kualitas, dan badge status. Saat logo
+  kosong atau gagal dimuat, kartu menampilkan avatar inisial berwarna, bukan lingkaran hitam.
   Fokus D-pad di TV diperjelas dengan skala dan aksen warna.
 - Daftar channel per kategori dan per negara, pencarian nama channel dan nama alternatif
   (kolom pencarian otomatis fokus, cocok untuk keyboard TV maupun HP).
 - Favorit dan riwayat tonton disimpan lokal memakai SharedPreferences.
 - Player Media3 ExoPlayer: kontrol overlay yang muncul saat layar disentuh atau OK ditekan
-  dan hilang otomatis setelah 4 detik, pemilihan stream, pindah otomatis ke stream cadangan
-  (maksimal 3 per channel), serta penanda channel yang streamnya pernah gagal total.
+  dan hilang otomatis setelah 4 detik, pemilihan stream, serta pindah otomatis ke stream
+  cadangan. Indikator kecil "Mencoba stream lain…" muncul saat fallback berjalan. Stream
+  terakhir yang mencapai state siap diingat per channel di DataStore dan dicoba lebih dulu
+  pada pemutaran berikutnya. Bila semua stream gagal, muncul pesan ramah dan tombol Coba lagi.
 - Gestur player di HP: geser vertikal di separuh kiri mengubah kecerahan, separuh kanan
   mengubah volume. Indikator kecil berisi ikon, persentase, dan bar tipis muncul saat
   digeser dan hilang setelah 2 detik; tap tetap menampilkan atau menyembunyikan kontrol.
@@ -55,8 +60,13 @@ terverifikasi.
 | iptv-org Indonesia | `https://iptv-org.github.io/iptv/countries/id.m3u` | playlist negara Indonesia dari iptv-org |
 | Free-TV Indonesia | `https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_indonesia.m3u8` | playlist Indonesia dari Free-TV |
 | indoiptv | `https://raw.githubusercontent.com/nonton2020dirumah-gif/indoiptv/main/playlist.m3u` | playlist FTA publik Indonesia, termasuk TVRI daerah |
+| dhanytv | `https://raw.githubusercontent.com/dhasap/dhanytv/main/dhanytv.m3u` | playlist IPTV Indonesia dan internasional, 2.505 entry |
+| tvdigital | `https://raw.githubusercontent.com/mgi24/tvdigital/main/idwork.m3u` | playlist TV digital Indonesia, 124 entry |
+| iptvid | `https://raw.githubusercontent.com/zafratambores/iptvid/main/samsi` | rangkuman playlist IPTV Indonesia, 295 entry |
+| iptv-indonesia | `https://raw.githubusercontent.com/yositapjani/iptv-indonesia/main/indonesia.m3u` | playlist Indonesia yang sudah dites tayang, 101 entry |
+| indonesia-master | `https://raw.githubusercontent.com/jablukbuluk86-art/iptv_indonesia_master.m3u/main/iptv_indonesia_master.m3u` | playlist master Indonesia, 1.402 entry |
 
-Ketiga URL di atas diperiksa mengembalikan HTTP 200 dengan isi playlist/JSON yang valid
+Semua URL di atas diperiksa mengembalikan HTTP 200 dengan isi playlist/JSON yang valid
 sebelum dipakai. Setiap stream di katalog menyimpan field `source`, dan setiap channel
 menyimpan sumber asalnya di `source`.
 
@@ -82,8 +92,16 @@ URL-nya mengembalikan 200:
 5. Untuk `.ts`, `Range` yang sama dipakai dan byte pertama harus `0x47`.
 6. Retry satu kali hanya untuk error jaringan. Status 403 dan 404 tidak pernah di-retry.
 
-Per channel dicoba maksimal 3 stream sesuai urutan katalog, dengan header `userAgent` dan
-`referrer` bila tersedia. Hasil ditulis deterministik ke `build/health.json`:
+Semua stream yang tersedia dicoba (maksimal `--max-streams`), bukan berhenti di stream
+pertama yang ok, dengan header `userAgent` dan `referrer` bila tersedia. Setiap stream
+diklasifikasikan:
+
+- `geo`: HTTP 401/403/451, atau koneksi ditolak/timeout pada host Indonesia (`dens.tv`,
+  `*.id`, `cnbcindonesia.com`, `detik.com`, `mncmedia.co.id`, `202.150.172.*`, dan sejenis).
+- `dead`: HTTP 404/410, DNS tidak ada, playlist/manifest tidak valid, atau kegagalan lain.
+- `ok`: playlist dan fragmen media pertama benar-benar bisa diunduh.
+
+Hasil ditulis deterministik ke `build/health.json`:
 
 ```bash
 python3 tools/check_streams.py                       # semua channel
@@ -91,9 +109,10 @@ python3 tools/check_streams.py --shard 1/4 --threads 64
 python3 tools/check_streams.py --catalog /tmp/x.json --limit 20 --output /tmp/health.json
 ```
 
-Bentuk laporan: `checkedAt`, `params`, `summary` (`total`, `ok`, `fail`, `durationSec`,
-`failByStage`), dan per channel `id`, `status`, `streamIndex`, `url`, `stage`,
-`httpStatus`, `latencyMs`, `error`, `checkedAt`, `streamsTried`.
+Bentuk laporan: `checkedAt`, `params`, `summary` (`total`, `ok`, `geo`, `dead`, `fail`,
+`durationSec`, `failByStage`), dan per channel `id`, `status`, `streamIndex`, `url`,
+`stage`, `httpStatus`, `latencyMs`, `error`, `checkedAt`, `streamsTried`, serta `streams`
+berisi status setiap stream.
 
 Workflow `.github/workflows/stream-health.yml` menjalankan 4 shard paralel (timeout 180
 menit), mengunggah artifact `health-shard-N` dan `health-merged`, menulis ringkasan
@@ -114,9 +133,11 @@ python3 tools/fetch_channels.py --candidate-streams 6 --output /tmp/candidate.js
 python3 tools/fetch_channels.py --health build/health-merged.json
 ```
 
-Langkah ini mengurutkan stream terverifikasi di depan, mengisi `health` (`ok`/`fail`/
-`unknown`), `latencyMs`, dan `verifiedAt`, lalu membuang stream gagal bila channel itu
-punya stream lain yang ok. Channel dengan minimal satu stream ok dihitung terverifikasi.
+Langkah ini mengisi `health` per stream (`ok`/`geo`/`dead`/`unknown`), `latencyMs`, dan
+`verifiedAt`, lalu mengurutkan stream ok, geo, unknown, dead. Semua stream tetap disimpan
+(maksimal 3 di katalog final) agar fallback punya cadangan. Channel dengan minimal satu
+stream ok dihitung terverifikasi; channel tanpa ok tetapi punya geo dihitung geo dan tetap
+tampil di filter default dengan badge berbeda.
 
 ## Uji pemutaran dengan internet nyata
 
@@ -149,7 +170,7 @@ sehingga ikut terunggah.
 | Coil | 2.7.0 |
 | compileSdk / targetSdk | 35 |
 | minSdk | 24 |
-| versionCode / versionName | 4 / 1.3.0 |
+| versionCode / versionName | 5 / 1.3.1 |
 
 `minSdk 24` dipilih karena Compose, Media3, dan Compose for TV mendukung API 21+, sementara
 Android TV yang masih dipakai sehari-hari umumnya API 24+. `compileSdk`/`targetSdk 35`
@@ -212,18 +233,28 @@ python3 tools/fetch_channels.py --extra-source mysrc=https://example.com/list.m3
 Dengan `--snapshot-dir`, unduhan disimpan dan dipakai ulang, sehingga menjalankan ulang
 script pada snapshot dan laporan health yang sama menghasilkan byte identik.
 
-Hasil saat ini (health run 51660355983, 24 Desember 2026): 11.789 channel, 15.873 stream,
-7.636 channel terverifikasi, 30 kategori, 184 negara. Sebanyak 151 channel berlokasi
-Indonesia dan 68 di antaranya terverifikasi, termasuk TVRI, TVRI World, TVRI Sport, CNBC
-Indonesia, tvOne, BTV, Magna Channel, MDTV, Moji, JTV, dan 21 feed TVRI daerah.
+Hasil saat ini (health run 51676514836, 24 Desember 2026): 13.562 channel, 18.970 stream,
+9.421 channel ok, 1.040 geo, 3.101 dead, dan 10.461 channel tampil di filter default.
+Sebanyak 266 channel berlokasi Indonesia: 133 ok dan 44 geo. RCTI, Trans TV, MNCTV, CNN
+Indonesia, dan GTV masuk geo; SCTV, Indosiar, Trans7, NET, RTV, Kompas TV, Nusantara TV,
+dan Garuda TV masuk ok. DAAI TV tidak tersedia: semua URL publik yang ditemukan DNS gagal
+atau 404, jadi tetap berstatus dead dan tidak ditandai terverifikasi.
 
-| Sumber | Channel | Terverifikasi |
-| --- | --- | --- |
-| iptv-org | 10.220 | 6.922 |
-| free-tv | 1.055 | 546 |
-| guovin | 492 | 147 |
-| indoiptv | 21 | 21 |
-| iptv-org-id | 1 | 0 |
+| Sumber | Channel | ok | geo | dead |
+| --- | --- | --- | --- | --- |
+| iptv-org | 10.216 | 7.462 | 634 | 2.120 |
+| dhanytv | 1.893 | 1.787 | 94 | 12 |
+| free-tv | 1.432 | 843 | 155 | 434 |
+| indonesia-master | 544 | 184 | 145 | 215 |
+| guovin | 509 | 161 | 91 | 257 |
+| iptvid | 201 | 74 | 38 | 89 |
+| tvdigital | 97 | 30 | 7 | 60 |
+| indoiptv | 22 | 22 | 0 | 0 |
+| iptv-indonesia | 3 | 2 | 1 | 0 |
+| iptv-org-id | 1 | 0 | 0 | 1 |
+
+Channel bisa muncul di lebih dari satu sumber karena stream dari sumber berbeda
+digabungkan ke channel yang sama.
 
 ## Ikon dan banner
 
@@ -251,20 +282,23 @@ izinkan pemasangan dari sumber tidak dikenal.
 - Unit test JVM (`app/src/test`): validasi aset katalog (jumlah channel, stream 1..3, format
   URL, URL unik per channel, sumber stream, konsistensi health, ringkasan kategori/negara,
   urutan stabil, id unik), parsing field health, urutan stream terverifikasi, filter
-  Terverifikasi, serta logika indeks, pencarian, favorit/riwayat, dan pemilihan stream
+  Terverifikasi (ok+geo) dan Indonesia, konsistensi status geo/dead per stream, channel
+  target Indonesia, serta logika indeks, pencarian, favorit/riwayat, dan pemilihan stream
   cadangan.
 - Unit test Python (`tools/test_fetch_channels.py`): parsing M3U beserta header
   `EXTVLCOPT`, pemetaan `group-title` ke kategori/negara, dedupe dan pembatasan 3 stream saat
-  penggabungan sumber, serta aturan penerapan health (stream ok di depan, stream gagal
-  dibuang bila ada yang ok, channel tanpa hasil tetap `unknown`).
+  penggabungan sumber, klasifikasi geo/dead, per-source summary, serta aturan penerapan
+  health (semua stream tetap ada, ok di depan, geo tetap terlihat).
 - Instrumented test (`app/src/androidTest`): alur beranda -> kategori -> daftar channel ->
   kembali, membuka player dari daftar channel, pemutaran HLS lokal sampai state siap,
   slider kecerahan dan volume hanya ada di TV, gestur vertikal di HP mengubah kecerahan dan
   volume lalu indikatornya hilang setelah 2 detik, rotasi HP tetap mengikuti sensor walau
   `accelerometer_rotation` dimatikan (activity tidak dibuat ulang), PiP lewat tombol di perangkat yang
   mendukung PiP dan lewat Home di HP (playback lanjut, overlay hilang, state utuh saat
-  expand), serta pemutaran channel terverifikasi dengan internet nyata. Test fungsional memakai media lokal
-  `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
+  expand), fallback otomatis ke stream berikutnya dengan indikator "Mencoba stream lain",
+  ingatan stream terakhir yang berhasil di DataStore, pesan gagal total beserta tombol coba
+  lagi, serta pemutaran channel terverifikasi dengan internet nyata. Test fungsional memakai
+  media lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 
 ## CI
 
@@ -290,9 +324,8 @@ hanya memuat `x86` dan `arm64-v8a` untuk API 34, sedangkan `x86_64` baru tersedi
 Karena itu AVD TV memakai image API 36 `x86_64` (target `android-tv`, profil `tv_1080p`);
 aplikasi tetap `targetSdk 35`. AVD HP tetap API 34 `google_apis` `x86_64`.
 
-Catatan dispatch: `workflow_dispatch` hanya bisa dipakai setelah file workflow ada di branch
-default. Selama pengembangan, jalankan `stream-health.yml` dari branch fitur dengan menambah
-trigger `push` sementara, lalu hapus lagi sebelum merge.
+Catatan dispatch: `workflow_dispatch` bisa dijalankan dari branch fitur dengan
+`gh workflow run stream-health.yml --ref <branch> -f catalog=<path> -f max-streams=5`.
 
 ## Batasan yang diketahui
 

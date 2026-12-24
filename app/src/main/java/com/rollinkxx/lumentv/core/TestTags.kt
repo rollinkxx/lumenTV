@@ -22,6 +22,11 @@ object TestTags {
     const val HOME_INDONESIA = "home_indonesia"
     const val FILTER_VERIFIED = "filter_verified"
     const val FILTER_ALL = "filter_all"
+    const val FILTER_INDONESIA = "filter_indonesia"
+    const val GEO_BADGE = "geo_badge"
+    const val VERIFIED_BADGE = "verified_badge"
+    const val PLAYER_RETRY = "player_retry"
+    const val PLAYER_TRYING_STREAM = "player_trying_stream"
     const val HOME_HERO = "home_hero"
     const val HOME_CHANNEL = "home_channel"
 }

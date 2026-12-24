@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rollinkxx.lumentv.AppContainer
 import com.rollinkxx.lumentv.data.ChannelCatalog
+import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.ChannelFilters
 import com.rollinkxx.lumentv.data.model.Channel
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +21,10 @@ data class ChannelListUiState(
     val title: String = "",
     val sourceChannels: List<Channel> = emptyList(),
     val channels: List<Channel> = emptyList(),
-    val verifiedOnly: Boolean = true,
+    val filter: ChannelFilter = ChannelFilter.VERIFIED,
     val verifiedCount: Int = 0,
+    val geoCount: Int = 0,
+    val visibleCount: Int = 0,
     val totalCount: Int = 0,
     val favorites: Set<String> = emptySet(),
     val failed: Set<String> = emptySet(),
@@ -79,9 +82,9 @@ class ChannelListViewModel(
         }
     }
 
-    fun setVerifiedOnly(verifiedOnly: Boolean) {
-        if (_state.value.verifiedOnly == verifiedOnly) return
-        _state.update { it.copy(verifiedOnly = verifiedOnly) }
+    fun setFilter(filter: ChannelFilter) {
+        if (_state.value.filter == filter) return
+        _state.update { it.copy(filter = filter) }
         refreshFromLibrary()
     }
 
@@ -99,18 +102,28 @@ class ChannelListViewModel(
 
     private fun refreshFromLibrary() {
         val loaded = catalog ?: return
-        val verifiedOnly = _state.value.verifiedOnly
+        val filter = _state.value.filter
         viewModelScope.launch {
-            val (sourceChannels, visible, verifiedCount) = withContext(Dispatchers.Default) {
+            val (sourceChannels, visible, counts) = withContext(Dispatchers.Default) {
                 val all = channelsFor(loaded)
-                val filtered = ChannelFilters.apply(all, verifiedOnly)
-                Triple(all, filtered, all.count { it.isVerified })
+                val filtered = ChannelFilters.apply(all, filter)
+                Triple(
+                    all,
+                    filtered,
+                    intArrayOf(
+                        all.count { it.isVerified },
+                        all.count { it.isGeo },
+                        all.count { it.isVisible },
+                    ),
+                )
             }
             _state.update {
                 it.copy(
                     sourceChannels = sourceChannels,
                     channels = visible,
-                    verifiedCount = verifiedCount,
+                    verifiedCount = counts[0],
+                    geoCount = counts[1],
+                    visibleCount = counts[2],
                     totalCount = sourceChannels.size,
                 )
             }

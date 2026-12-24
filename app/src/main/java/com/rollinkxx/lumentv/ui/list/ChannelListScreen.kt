@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.core.TestTags
+import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.components.ChannelTile
@@ -101,14 +102,15 @@ fun ChannelListScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (state.verifiedOnly) {
+                    text = if (state.filter == ChannelFilter.ALL) {
+                        stringResource(R.string.channel_count, state.totalCount)
+                    } else {
                         stringResource(
                             R.string.home_hero_stats,
-                            state.totalCount,
-                            state.verifiedCount,
+                            state.channels.size,
+                            state.channels.count { it.isVerified },
+                            state.channels.count { it.isGeo },
                         )
-                    } else {
-                        stringResource(R.string.channel_count, state.totalCount)
                     },
                     color = LumenColors.TextSecondary,
                     style = MaterialTheme.typography.labelMedium,
@@ -132,17 +134,25 @@ fun ChannelListScreen(
         ) {
             LumenChip(
                 text = stringResource(R.string.filter_verified),
-                selected = state.verifiedOnly,
+                selected = state.filter == ChannelFilter.VERIFIED,
                 isTv = isTv,
-                onClick = { viewModel.setVerifiedOnly(true) },
+                onClick = { viewModel.setFilter(ChannelFilter.VERIFIED) },
                 accent = LumenColors.Teal,
                 modifier = Modifier.testTag(TestTags.FILTER_VERIFIED),
             )
             LumenChip(
-                text = stringResource(R.string.filter_all),
-                selected = !state.verifiedOnly,
+                text = stringResource(R.string.filter_indonesia),
+                selected = state.filter == ChannelFilter.INDONESIA,
                 isTv = isTv,
-                onClick = { viewModel.setVerifiedOnly(false) },
+                onClick = { viewModel.setFilter(ChannelFilter.INDONESIA) },
+                accent = LumenColors.Gold,
+                modifier = Modifier.testTag(TestTags.FILTER_INDONESIA),
+            )
+            LumenChip(
+                text = stringResource(R.string.filter_all),
+                selected = state.filter == ChannelFilter.ALL,
+                isTv = isTv,
+                onClick = { viewModel.setFilter(ChannelFilter.ALL) },
                 modifier = Modifier.testTag(TestTags.FILTER_ALL),
             )
         }
@@ -150,10 +160,10 @@ fun ChannelListScreen(
             state.isLoading -> LoadingState(isTv, Modifier.fillMaxWidth().weight(1f))
             state.hasError -> ErrorState(isTv, viewModel::load, Modifier.fillMaxWidth().weight(1f))
             state.channels.isEmpty() -> {
-                if (state.verifiedOnly && state.totalCount > 0) {
+                if (state.filter != ChannelFilter.ALL && state.totalCount > 0) {
                     VerifiedEmptyState(
                         isTv = isTv,
-                        onShowAll = { viewModel.setVerifiedOnly(false) },
+                        onShowAll = { viewModel.setFilter(ChannelFilter.ALL) },
                         modifier = Modifier.fillMaxWidth().weight(1f),
                     )
                 } else {

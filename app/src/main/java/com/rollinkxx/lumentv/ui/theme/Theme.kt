@@ -75,6 +75,12 @@ private val CategoryAccents = listOf(
     LumenColors.Lime,
 )
 
+/** Stable colour for an initial avatar, independent of the channel logo. */
+fun avatarAccent(name: String): Color {
+    val index = (name.hashCode() and 0x7FFFFFFF) % CategoryAccents.size
+    return CategoryAccents[index]
+}
+
 /** Stable accent per category so the same tile keeps the same colour. */
 fun categoryAccent(categoryId: String): Color {
     val index = (categoryId.hashCode() and 0x7FFFFFFF) % CategoryAccents.size

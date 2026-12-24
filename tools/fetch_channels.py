@@ -64,6 +64,13 @@ EXTRA_SOURCES = (
     ),
 )
 
+# Display names that differ between public playlists and the name viewers expect.
+CANONICAL_CHANNEL_NAMES = {
+    "MNC TV (RCTI+)": "MNCTV",
+    "MNC TV": "MNCTV",
+    "RTV (Indihome)": "RTV",
+}
+
 CATEGORY_NAMES_ID = {
     "animation": "Animasi",
     "auto": "Otomotif",
@@ -752,11 +759,13 @@ def compute_stats(
     country_summary = [
         {
             "code": code,
-            "name": COUNTRY_NAMES_ID.get(code, str(country_by_code[code]["name"])),
+            "name": COUNTRY_NAMES_ID.get(
+                code,
+                str(country_by_code[code]["name"]) if code in country_by_code else code,
+            ),
             "count": count,
         }
         for code, count in country_counts.items()
-        if code in country_by_code
     ]
     country_summary.sort(key=lambda item: (-item["count"], item["name"].casefold(), item["code"]))
 
@@ -1086,6 +1095,10 @@ def main() -> int:
             raw = gzip.decompress(raw)
         carry_info = carry_over_channels(catalog["channels"], json.loads(raw.decode("utf-8")))
 
+    for channel in catalog["channels"]:
+        canonical = CANONICAL_CHANNEL_NAMES.get(str(channel.get("name") or ""))
+        if canonical:
+            channel["name"] = canonical
     catalog["channels"].sort(key=lambda c: (str(c["name"]).casefold(), str(c["id"])))
 
     health_info = None
