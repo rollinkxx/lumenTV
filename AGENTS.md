@@ -87,11 +87,12 @@ Aturan tetap dari pemilik repo:
   `probe.txt.gzip` tetap utuh). Karena itu payload disimpan sebagai
   `app/src/main/assets/channels.json.gzip`; `ChannelRepository` mendekompresnya sekali ke
   `cacheDir/channels-v<versionCode>.json` lalu membaca cache itu pada buka berikutnya.
-- Rilis v1.3.0 memakai R8 (`isMinifyEnabled`, `isShrinkResources`). APK unsigned lokal
-  3.678.397 byte (baseline v1.2.0 11.778.569 byte), satu `classes.dex` 3.794.320 byte
-  (1.898.994 terkompresi) versus tiga dex 26.749.480 byte di baseline; aset katalog
-  997.267 byte. `CatalogFile$$serializer` masih ada di dex hasil R8. Dependensi langsung
-  yang dibuang: `androidx.compose.ui.tooling.preview` (tidak dipakai di kode utama).
+- Rilis v1.3.0 memakai R8 (`isMinifyEnabled`, `isShrinkResources`). APK bertanda tangan
+  3.690.685 byte (unsigned 3.678.397 byte) versus baseline v1.2.0 11.778.569 byte; satu
+  `classes.dex` 3.794.320 byte (1.898.994 terkompresi) versus tiga dex total 26.754.480
+  byte; aset katalog 997.267 byte. `CatalogFile$$serializer` masih ada di dex hasil R8.
+  Dependensi langsung yang dibuang: `androidx.compose.ui.tooling.preview` (tidak dipakai
+  di kode utama).
 - Player di HP memakai `SCREEN_ORIENTATION_SENSOR`, jadi rotasi mengikuti sensor walau
   rotasi otomatis sistem dimatikan; TV memakai `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`.
   Manifest tetap menyimpan `configChanges`, jadi rotasi tidak membuat ulang activity.
@@ -115,7 +116,19 @@ Aturan tetap dari pemilik repo:
   dibatalkan bila PiP aktif, lalu `onDestroy` melepas player.
 - `VideoVisibility` di androidTest mengambil screenshot lalu menyampel 5x5 piksel di
   tengah layar dan gagal bila semuanya hitam pekat, sehingga overlay opaque yang menutupi
-  video tertangkap otomatis.
+  video tertangkap otomatis. Sampel diulang sampai 4 detik karena frame pertama setelah
+  rotasi bisa masih hitam; overlay permanen tetap gagal.
+- `UiDevice.setOrientationLeft()` membekukan sensor, sehingga activity `SENSOR` justru
+  tetap pada orientasi sensor terakhir (run 51665121552 mencatat "Didn't detect rotation").
+  Test rotasi karena itu memakai penanda log `LumenRotate`, dan
+  `.github/scripts/run-instrumented-tests.sh` mengirim vektor akselerometer nyata lewat
+  `adb emu sensor set acceleration 9.81:0:0` (reset ke `0:9.81:0`). Test memastikan
+  `accelerometer_rotation=0`, activity tetap `SCREEN_ORIENTATION_SENSOR`, benar-benar
+  landscape, dan tidak dibuat ulang.
+- Cold start debug di emulator HP (v1.3.0, `am start -W`) berkisar 1.632-2.376 ms pada
+  lima run; baseline v1.2.0 tercatat 2950 ms. Buka pertama mengekstrak 997.267 byte gzip
+  menjadi cache 6.628.879 byte dalam 50-1.205 ms, lalu baca+parse 2,9-4,5 detik di IO.
+  Angka debug dan emulator bervariasi; tidak mewakili APK release ber-R8 di perangkat.
 - Screenshot dan laporan test ditulis lewat MediaStore ke `/sdcard/Download/lumentv` lalu
   di-pull ke artifact, sehingga bertahan setelah `connectedAndroidTest` meng-uninstall app.
   `UiAutomation.executeShellCommand` untuk menulis ke `/sdcard/Download` terbukti tidak

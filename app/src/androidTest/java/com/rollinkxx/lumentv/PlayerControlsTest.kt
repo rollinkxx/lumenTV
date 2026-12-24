@@ -125,6 +125,7 @@ class PlayerControlsTest {
                 composeRule.onAllNodesWithTag(TestTags.GESTURE_INDICATOR)
                     .fetchSemanticsNodes().isNotEmpty()
             }
+            Thread.sleep(INDICATOR_RENDER_MS)
             captureScreenshot("13-phone-gesture-brightness")
 
             var brightnessAfter = -1f
@@ -152,6 +153,7 @@ class PlayerControlsTest {
                 composeRule.onAllNodesWithTag(TestTags.GESTURE_INDICATOR)
                     .fetchSemanticsNodes().isNotEmpty()
             }
+            Thread.sleep(INDICATOR_RENDER_MS)
             captureScreenshot("14-phone-gesture-volume")
             var volumeAfter = -1
             scenario.onActivity { activity ->
@@ -206,6 +208,7 @@ class PlayerControlsTest {
                     Configuration.ORIENTATION_LANDSCAPE,
                     SENSOR_ROTATION_TIMEOUT_MS,
                 )
+                Thread.sleep(ROTATION_SETTLE_MS)
                 scenario.onActivity { activity ->
                     assertEquals(
                         "activity dibuat ulang saat rotasi sensor",
@@ -217,6 +220,15 @@ class PlayerControlsTest {
             } finally {
                 Log.i(ROTATION_TAG, "REQUEST_RESET")
                 shell("settings put system accelerometer_rotation $previousAutoRotate")
+                // Leave the next test in a settled portrait surface.
+                runCatching {
+                    waitForOrientation(
+                        scenario,
+                        Configuration.ORIENTATION_PORTRAIT,
+                        ORIENTATION_TIMEOUT_MS,
+                    )
+                }
+                Thread.sleep(ROTATION_SETTLE_MS)
             }
         }
     }
@@ -507,6 +519,8 @@ class PlayerControlsTest {
         const val ORIENTATION_TIMEOUT_MS = 20_000L
         const val SENSOR_ROTATION_TIMEOUT_MS = 30_000L
         const val ROTATION_TAG = "LumenRotate"
+        const val INDICATOR_RENDER_MS = 400L
+        const val ROTATION_SETTLE_MS = 800L
         const val PIP_TIMEOUT_MS = 15_000L
         const val PIP_SETTLE_MS = 2_000L
     }
