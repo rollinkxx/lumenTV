@@ -1,0 +1,14 @@
+.gradle/
+build/
+*.iml
+.idea/
+local.properties
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+!app/src/main/assets/*.json
+__pycache__/
+*.pyc

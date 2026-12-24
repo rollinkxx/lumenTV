@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LumenTV</string>
+    <string name="app_tagline">TV streaming gratis dari seluruh dunia</string>
+
+    <string name="home_categories">Kategori</string>
+    <string name="home_countries">Negara</string>
+    <string name="home_actions_search">Cari</string>
+    <string name="home_action_all_count">Semua (%1$d)</string>
+    <string name="home_action_favorites_count">Favorit (%1$d)</string>
+    <string name="home_action_history_count">Riwayat (%1$d)</string>
+
+    <string name="channel_count">%1$d channel</string>
+    <string name="all_channels_title">Semua Channel</string>
+    <string name="channel_list_empty">Belum ada channel di sini</string>
+    <string name="channel_stream_failed">Stream gagal sebelumnya</string>
+
+    <string name="favorites_title">Favorit</string>
+    <string name="favorites_empty">Belum ada channel favorit</string>
+    <string name="favorite_add">Tambah ke favorit</string>
+    <string name="favorite_remove">Hapus dari favorit</string>
+
+    <string name="history_title">Riwayat</string>
+    <string name="history_empty">Belum ada riwayat tonton</string>
+    <string name="clear_history">Hapus riwayat</string>
+
+    <string name="search_title">Cari Channel</string>
+    <string name="search_hint">Cari nama channel</string>
+    <string name="search_min_chars">Ketik minimal 2 huruf</string>
+    <string name="search_searching">Mencari…</string>
+    <string name="search_empty">Channel tidak ditemukan</string>
+
+    <string name="loading">Memuat data channel…</string>
+    <string name="error_load">Gagal memuat data channel</string>
+    <string name="retry">Coba lagi</string>
+    <string name="back">Kembali</string>
+
+    <string name="player_unknown_channel">Siaran</string>
+    <string name="player_buffering">Memuat siaran…</string>
+    <string name="player_stream_position">Stream %1$d dari %2$d</string>
+    <string name="player_stream_n">Stream %1$d</string>
+    <string name="player_stream_current">Sedang diputar: %1$s</string>
+    <string name="player_error_title">Siaran tidak dapat diputar</string>
+    <string name="player_error_hint">Semua stream dan cadangannya gagal. Coba lagi nanti atau pilih channel lain.</string>
+    <string name="player_no_stream">Channel ini belum punya stream yang bisa diputar.</string>
+    <string name="tv_hint">Gunakan tombol OK pada remote untuk memilih</string>
+</resources>
