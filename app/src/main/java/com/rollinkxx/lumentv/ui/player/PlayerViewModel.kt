@@ -121,6 +121,7 @@ class PlayerViewModel(
     fun onHostStop() {
         cancelWatchdog()
         playerView?.player = null
+        playerView = null
         player?.release()
         player = null
         _state.update { it.copy(isBuffering = false, isPlaying = false, isReady = false) }

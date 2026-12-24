@@ -104,6 +104,11 @@ izinkan pemasangan dari sumber tidak dikenal.
   mengunggahnya sebagai artifact. Workflow hanya dipicu oleh PR yang menyentuh kode aplikasi,
   push ke `main`, atau dispatch manual, dan memakai concurrency per branch.
 
+Catatan checkout: repositori ini memakai objek git SHA-256, sedangkan `git init` di runner
+masih membuat repositori SHA-1. Workflow menjalankan
+`git config --global init.defaultObjectFormat sha256` sebelum checkout, dan PR melakukan
+checkout branch head (bukan commit merge sintetis) supaya langkah checkout tidak gagal.
+
 Catatan matriks emulator: Google tidak menyediakan image `system-images;android-34;android-tv;x86_64`.
 Daftar image android-tv di `https://dl.google.com/android/repository/sys-img/android-tv/sys-img2-3.xml`
 hanya memuat `x86` dan `arm64-v8a` untuk API 34, sedangkan `x86_64` baru tersedia mulai API 36.
