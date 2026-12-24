@@ -82,9 +82,11 @@ class CatalogAssetTest {
     private fun isSupportedUrl(url: String): Boolean {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return false
         val path = url.substringBefore('?').substringBefore('#').lowercase()
-        val pathWithoutParams = path.substringBefore(';')
-        return pathWithoutParams.endsWith(".m3u8") ||
-            pathWithoutParams.endsWith(".mpd") ||
-            pathWithoutParams.endsWith(".ts")
+        if (path.endsWith(".m3u8") || path.endsWith(".mpd") || path.endsWith(".ts")) return true
+        // URL path parameters such as master.m3u8;session=... are still HLS.
+        val fileName = path.substringAfterLast('/').substringBefore(';')
+        return fileName.endsWith(".m3u8") ||
+            fileName.endsWith(".mpd") ||
+            fileName.endsWith(".ts")
     }
 }
