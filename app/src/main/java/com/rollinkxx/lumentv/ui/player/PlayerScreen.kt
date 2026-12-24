@@ -4,8 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
-import android.view.ViewGroup
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,22 +54,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel,
@@ -80,25 +69,9 @@ fun PlayerScreen(
     isInPictureInPicture: Boolean = false,
     onMinimize: (() -> Unit)? = null,
     onReadyForPictureInPicture: (() -> Unit)? = null,
-    isInPictureInPictureNow: () -> Boolean = { isInPictureInPicture },
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val stopScope = rememberCoroutineScope()
-    var stopJob by remember { mutableStateOf<Job?>(null) }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        stopJob?.cancel()
-        viewModel.onHostStart()
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        // PiP pauses the activity before the system reports PiP mode, so wait a
-        // beat and keep the player (and playback position) when PiP took over.
-        stopJob?.cancel()
-        stopJob = stopScope.launch {
-            delay(PIP_STOP_GRACE_MS)
-            if (!isInPictureInPictureNow()) viewModel.onHostStop()
-        }
-    }
 
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -182,20 +155,7 @@ fun PlayerScreen(
                 }
             },
     ) {
-        AndroidView(
-            factory = { viewContext ->
-                PlayerView(viewContext).apply {
-                    useController = false
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                }
-            },
-            update = { view -> viewModel.bindPlayerView(view) },
-            modifier = Modifier.fillMaxSize().testTag(TestTags.PLAYER_SURFACE),
-        )
+        Box(modifier = Modifier.fillMaxSize().testTag(TestTags.PLAYER_SURFACE))
 
         if (!isInPictureInPicture) {
             Box(
@@ -453,4 +413,3 @@ private fun Context.findActivity(): Activity? {
 }
 
 private const val CONTROLS_TIMEOUT_MS = 4_000L
-private const val PIP_STOP_GRACE_MS = 500L

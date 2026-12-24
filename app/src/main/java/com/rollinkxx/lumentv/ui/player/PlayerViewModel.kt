@@ -140,8 +140,9 @@ class PlayerViewModel(
 
     fun onHostStop() {
         cancelWatchdog()
+        // Keep the view binding: the host activity owns the PlayerView and reattaches
+        // it when playback starts again.
         playerView?.player = null
-        playerView = null
         player?.release()
         player = null
         _state.update { it.copy(isBuffering = false, isPlaying = false, isReady = false) }
