@@ -64,6 +64,7 @@ fun LumenNavHost(isTv: Boolean) {
                 onOpenFavorites = { navController.navigate(Routes.FAVORITES) },
                 onOpenHistory = { navController.navigate(Routes.HISTORY) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
+                onOpenChannel = openChannel,
             )
         }
         composable(

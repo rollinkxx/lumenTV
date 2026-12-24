@@ -1,0 +1,339 @@
+package com.rollinkxx.lumentv
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.rollinkxx.lumentv.core.DeviceMode
+import com.rollinkxx.lumentv.core.TestTags
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PlayerControlsTest {
+
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
+    @Test
+    fun controlsExposeBrightnessAndVolumeSlidersThenAutoHide() {
+        launchPlayer().use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 20_000) {
+                composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(TestTags.BRIGHTNESS_SLIDER).assertExists()
+            composeRule.onNodeWithTag(TestTags.VOLUME_SLIDER).assertExists()
+            composeRule.onNodeWithTag(TestTags.PLAYER_CONTROLS).assertExists()
+            waitForReady(scenario)
+            if (composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                    .fetchSemanticsNodes().isEmpty()
+            ) {
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                    "input keyevent 23",
+                ).close()
+                composeRule.waitUntil(timeoutMillis = 10_000) {
+                    composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            VideoVisibility.assertVideoVisible("overlay kontrol dengan media lokal")
+            captureScreenshot("11-video-with-controls")
+            captureScreenshot("05-player-controls")
+
+            composeRule.waitUntil(timeoutMillis = 20_000) {
+                composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                    .fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onAllNodesWithTag(TestTags.VOLUME_SLIDER).assertCountEquals(0)
+            assertNotEquals(Lifecycle.State.DESTROYED, scenario.state)
+        }
+    }
+
+    @Test
+    fun minimizeEntersPictureInPictureWhenSupported() {
+        launchPlayer().use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 20_000) {
+                composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
+                    .fetchSemanticsNodes().isNotEmpty() ||
+                    composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
+                        .fetchSemanticsNodes().isEmpty()
+            }
+            var supportsPip = false
+            scenario.onActivity { activity ->
+                supportsPip = activity.packageManager
+                    .hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+            }
+            if (!supportsPip) {
+                composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON).assertCountEquals(0)
+                return@use
+            }
+            if (composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
+                    .fetchSemanticsNodes().isEmpty()
+            ) {
+                // Controls already auto-hid; a D-pad center press brings them back
+                // on both the phone and the TV AVD.
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                    "input keyevent 23",
+                ).close()
+                composeRule.waitUntil(timeoutMillis = 10_000) {
+                    composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            var channelIdBefore: String? = null
+            scenario.onActivity { activity ->
+                channelIdBefore = activity.viewModel.state.value.channel?.id
+            }
+            var hasStreams = false
+            val stateDeadline = SystemClock.elapsedRealtime() + 15_000
+            while (SystemClock.elapsedRealtime() < stateDeadline) {
+                scenario.onActivity { activity ->
+                    hasStreams = activity.viewModel.state.value.streams.isNotEmpty()
+                }
+                if (hasStreams) break
+                Thread.sleep(200)
+            }
+            assertTrue("player belum menyiapkan stream lokal", hasStreams)
+            composeRule.onNodeWithTag(TestTags.MINIMIZE_BUTTON).performClick()
+
+            var inPip = false
+            val deadline = SystemClock.elapsedRealtime() + PIP_TIMEOUT_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { activity -> inPip = activity.isInPictureInPictureMode }
+                if (inPip) break
+                Thread.sleep(200)
+            }
+            assertTrue("activity tidak masuk picture-in-picture", inPip)
+
+            var channelIdInPip: String? = null
+            var playbackAliveInPip = false
+            scenario.onActivity { activity ->
+                val state = activity.viewModel.state.value
+                channelIdInPip = state.channel?.id
+                playbackAliveInPip = state.streams.isNotEmpty() &&
+                    (state.isPlaying || state.isReady || state.isBuffering)
+            }
+            assertEquals("channel berubah saat masuk PiP", channelIdBefore, channelIdInPip)
+            assertTrue("playback berhenti saat masuk PiP", playbackAliveInPip)
+            assertTrue("overlay kontrol masih tampil saat PiP", awaitOverlayHidden(scenario))
+            // Let the PiP transition animation finish before grabbing evidence.
+            Thread.sleep(PIP_SETTLE_MS)
+            captureScreenshot("08-player-minimized")
+
+            // Expand path: the activity reports leaving PiP, controls come back and
+            // the same channel/playback state is still there.
+            scenario.onActivity { activity ->
+                activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
+            }
+            scenario.onActivity { activity ->
+                val state = activity.viewModel.state.value
+                assertTrue(
+                    "overlay tidak kembali setelah keluar PiP",
+                    !activity.isOverlayHiddenForPictureInPicture,
+                )
+                assertEquals("channel hilang setelah keluar PiP", channelIdBefore, state.channel?.id)
+                assertTrue("stream hilang setelah keluar PiP", state.streams.isNotEmpty())
+            }
+            captureScreenshot("09-player-expanded")
+        }
+    }
+
+    @Test
+    fun homeKeyAutoEntersPictureInPictureWhenSupported() {
+        launchPlayer().use { scenario ->
+            var supportsPip = false
+            var isTv = false
+            scenario.onActivity { activity ->
+                isTv = DeviceMode.isTelevision(activity)
+                supportsPip = activity.packageManager
+                    .hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+            }
+            // Home-key auto-enter is a phone behaviour; the TV Home key belongs to
+            // the launcher, so only the button path is asserted there.
+            if (!supportsPip || isTv) return@use
+
+            var hasStreams = false
+            val streamDeadline = SystemClock.elapsedRealtime() + 20_000
+            while (SystemClock.elapsedRealtime() < streamDeadline) {
+                scenario.onActivity { activity ->
+                    hasStreams = activity.viewModel.state.value.streams.isNotEmpty()
+                }
+                if (hasStreams) break
+                Thread.sleep(200)
+            }
+            assertTrue("player belum menyiapkan stream lokal", hasStreams)
+
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                "input keyevent 3",
+            ).close()
+
+            var inPip = false
+            val deadline = SystemClock.elapsedRealtime() + PIP_TIMEOUT_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { activity -> inPip = activity.isInPictureInPictureMode }
+                if (inPip) break
+                Thread.sleep(200)
+            }
+            assertTrue("Home tidak masuk picture-in-picture otomatis", inPip)
+
+            var playbackAlive = false
+            scenario.onActivity { activity ->
+                val state = activity.viewModel.state.value
+                playbackAlive = state.streams.isNotEmpty() &&
+                    (state.isPlaying || state.isReady || state.isBuffering)
+            }
+            assertTrue("playback berhenti saat auto-enter PiP", playbackAlive)
+            assertTrue(
+                "overlay kontrol masih tampil saat auto-enter PiP",
+                awaitOverlayHidden(scenario),
+            )
+            Thread.sleep(PIP_SETTLE_MS)
+            captureScreenshot("10-auto-pip")
+        }
+    }
+
+    @Test
+    fun playerOnlyForcesLandscapeOnTelevision() {
+        var isTv = false
+        var identityBefore = 0
+        launchPlayer().use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.PLAYER_SURFACE)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            scenario.onActivity { activity ->
+                isTv = DeviceMode.isTelevision(activity)
+                identityBefore = System.identityHashCode(activity)
+                if (isTv) {
+                    assertEquals(
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                        activity.requestedOrientation,
+                    )
+                } else {
+                    assertNotEquals(
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                        activity.requestedOrientation,
+                    )
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+            }
+            if (!isTv) {
+                waitForOrientation(scenario, Configuration.ORIENTATION_PORTRAIT)
+                scenario.onActivity { activity ->
+                    assertEquals(
+                        Configuration.ORIENTATION_PORTRAIT,
+                        activity.resources.configuration.orientation,
+                    )
+                    assertEquals(
+                        "activity dibuat ulang saat rotasi",
+                        identityBefore,
+                        System.identityHashCode(activity),
+                    )
+                }
+                captureScreenshot("06-player-portrait")
+                scenario.onActivity { activity ->
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                }
+                waitForOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE)
+                scenario.onActivity { activity ->
+                    assertEquals(
+                        "activity dibuat ulang saat rotasi landscape",
+                        identityBefore,
+                        System.identityHashCode(activity),
+                    )
+                }
+                Thread.sleep(1_500)
+                captureScreenshot("04-player-landscape")
+            }
+            composeRule.onNodeWithTag(TestTags.PLAYER_SURFACE).assertExists()
+        }
+    }
+
+    private fun launchPlayer(): ActivityScenario<PlayerActivity> {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val targetContext = instrumentation.targetContext
+        for (name in SAMPLE_FILES) {
+            instrumentation.context.assets.open(name).use { input ->
+                File(targetContext.cacheDir, name).outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        val playlist = File(targetContext.cacheDir, "sample.m3u8")
+        val intent = Intent(targetContext, PlayerActivity::class.java).apply {
+            putExtra(PlayerActivity.EXTRA_STREAM_URL, Uri.fromFile(playlist).toString())
+            putExtra(PlayerActivity.EXTRA_TITLE, "Uji Kontrol")
+        }
+        return ActivityScenario.launch(intent)
+    }
+
+    private fun waitForOrientation(
+        scenario: ActivityScenario<PlayerActivity>,
+        expected: Int,
+    ) {
+        val deadline = SystemClock.elapsedRealtime() + ORIENTATION_TIMEOUT_MS
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (scenario.state == Lifecycle.State.DESTROYED) {
+                throw AssertionError("PlayerActivity selesai sebelum orientasi berubah")
+            }
+            var orientation = Configuration.ORIENTATION_UNDEFINED
+            scenario.onActivity { activity ->
+                orientation = activity.resources.configuration.orientation
+            }
+            if (orientation == expected) return
+            Thread.sleep(200)
+        }
+        assertTrue("orientasi tidak berubah ke $expected", false)
+    }
+
+    private fun waitForReady(scenario: ActivityScenario<PlayerActivity>) {
+        val deadline = SystemClock.elapsedRealtime() + 30_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            var ready = false
+            scenario.onActivity { activity -> ready = activity.viewModel.state.value.isReady }
+            if (ready) return
+            Thread.sleep(200)
+        }
+        throw AssertionError("media lokal tidak siap sebelum cek piksel")
+    }
+
+    private fun awaitOverlayHidden(
+        scenario: ActivityScenario<PlayerActivity>,
+        timeoutMs: Long = 5_000L,
+    ): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            var hidden = false
+            scenario.onActivity { activity ->
+                hidden = activity.isOverlayHiddenForPictureInPicture
+            }
+            if (hidden) return true
+            Thread.sleep(100)
+        }
+        return false
+    }
+
+    private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
+
+    private companion object {
+        val SAMPLE_FILES = listOf("sample.m3u8", "sample0.ts", "sample1.ts")
+        const val ORIENTATION_TIMEOUT_MS = 20_000L
+        const val PIP_TIMEOUT_MS = 15_000L
+        const val PIP_SETTLE_MS = 2_000L
+    }
+}

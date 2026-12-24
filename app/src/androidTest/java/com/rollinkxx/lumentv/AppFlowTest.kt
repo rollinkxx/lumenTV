@@ -1,6 +1,6 @@
 package com.rollinkxx.lumentv
 
-import android.graphics.Bitmap
+import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -8,12 +8,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.rollinkxx.lumentv.core.TestTags
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.FileOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class AppFlowTest {
@@ -52,15 +53,43 @@ class AppFlowTest {
         composeRule.onNodeWithTag(TestTags.HOME_GRID).assertExists()
     }
 
-    private fun captureScreenshot(name: String) {
-        runCatching {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val bitmap: Bitmap = instrumentation.uiAutomation.takeScreenshot()
-            val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "screenshots")
-            directory.mkdirs()
-            FileOutputStream(File(directory, "$name.png")).use { output ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 90, output)
+    @Test
+    fun channelTileOpensThePlayer() {
+        composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE)[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+
+        var player: Activity? = null
+        val deadline = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < deadline && player == null) {
+            player = currentActivity()
+            if (player !is PlayerActivity) {
+                player = null
+                Thread.sleep(200)
             }
         }
+        assertTrue("PlayerActivity tidak terbuka dari daftar channel", player is PlayerActivity)
+        captureScreenshot("07-player-from-home")
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { player?.finish() }
     }
+
+    private fun currentActivity(): Activity? {
+        var activity: Activity? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            activity = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .firstOrNull()
+        }
+        return activity
+    }
+
+    private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
 }

@@ -1,5 +1,6 @@
 package com.rollinkxx.lumentv.ui.player
 
+import android.graphics.Rect
 import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -104,6 +105,25 @@ class PlayerViewModel(
         }
     }
 
+    /** Bounds of the video inside the player view, for the PiP source rect hint. */
+    fun videoSourceRectHint(): Rect? {
+        val view = playerView ?: return null
+        val video = player?.videoSize ?: return null
+        if (view.width <= 0 || view.height <= 0) return null
+        if (video.width <= 0 || video.height <= 0) return null
+        val scale = minOf(
+            view.width.toFloat() / video.width,
+            view.height.toFloat() / video.height,
+        )
+        val width = (video.width * scale).toInt().coerceIn(1, view.width)
+        val height = (video.height * scale).toInt().coerceIn(1, view.height)
+        val left = (view.width - width) / 2
+        val top = (view.height - height) / 2
+        return Rect(left, top, left + width, top + height)
+    }
+
+    fun hasActivePlayback(): Boolean = player != null && _state.value.streams.isNotEmpty()
+
     fun onHostStart() {
         if (player != null) return
         val current = _state.value
@@ -120,8 +140,9 @@ class PlayerViewModel(
 
     fun onHostStop() {
         cancelWatchdog()
+        // Keep the view binding: the host activity owns the PlayerView and reattaches
+        // it when playback starts again.
         playerView?.player = null
-        playerView = null
         player?.release()
         player = null
         _state.update { it.copy(isBuffering = false, isPlaying = false, isReady = false) }

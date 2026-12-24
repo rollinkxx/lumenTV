@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Build the LumenTV channel catalog from the public iptv-org API.
+"""Build the LumenTV channel catalog from public playlist sources.
 
 The output is written to app/src/main/assets/channels.json in a compact,
-stable order so that re-running the script against the same API snapshot
+stable order so that re-running the script against the same source snapshot
 produces a minimal diff.
+
+Sources:
+    * the public iptv-org API (channels, streams, categories, countries, ...)
+    * additional public M3U playlists from GitHub repositories
 
 Usage:
     python3 tools/fetch_channels.py
     python3 tools/fetch_channels.py --generated-at 2026-01-01
+    python3 tools/fetch_channels.py --health build/health-merged.json
+    python3 tools/fetch_channels.py --snapshot-dir /tmp/iptv-snapshot
 """
 
 from __future__ import annotations
@@ -15,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -24,18 +31,19 @@ from datetime import datetime, timezone
 from typing import Any, Iterable
 
 API_BASE = "https://iptv-org.github.io/api"
-DEFAULT_OUTPUT = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "app",
-    "src",
-    "main",
-    "assets",
-    "channels.json",
-)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_OUTPUT = os.path.join(ROOT, "app", "src", "main", "assets", "channels.json")
 
-# Only these container formats are supported by the v1 player.
+# Only these container formats are supported by the player.
 VALID_SUFFIXES = (".m3u8", ".mpd", ".ts")
 LOGO_FORMATS = ("PNG", "JPEG", "WEBP")
+
+# Public M3U playlists from GitHub repositories. Each one was verified to return
+# HTTP 200 with a real M3U body before being added here.
+EXTRA_SOURCES = (
+    ("free-tv", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
+    ("guovin", "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u"),
+)
 
 CATEGORY_NAMES_ID = {
     "animation": "Animasi",
@@ -92,15 +100,86 @@ COUNTRY_NAMES_ID = {
     "VN": "Vietnam", "ZA": "Afrika Selatan",
 }
 
+# group-title from the extra playlists mapped to iptv-org category ids.
+GROUP_CATEGORIES = {
+    "news": "news", "berita": "news", "新闻": "news", "新聞": "news",
+    "sports": "sports", "sport": "sports", "体育": "sports", "體育": "sports",
+    "movies": "movies", "movie": "movies", "film": "movies", "电影": "movies",
+    "影视": "movies", "影視": "movies",
+    "series": "series", "电视剧": "series", "電視劇": "series",
+    "music": "music", "音乐": "music", "音樂": "music",
+    "kids": "kids", "children": "kids", "child": "kids", "少儿": "kids",
+    "少兒": "kids", "儿童": "kids", "兒童": "kids",
+    "animation": "animation", "cartoon": "animation", "动画": "animation",
+    "動畫": "animation",
+    "documentary": "documentary", "docs": "documentary", "纪录": "documentary",
+    "紀錄": "documentary",
+    "education": "education", "教育": "education",
+    "entertainment": "entertainment", "综艺": "entertainment", "綜藝": "entertainment",
+    "娱乐": "entertainment", "娛樂": "entertainment",
+    "general": "general", "综合": "general", "綜合": "general", "央视": "general",
+    "央視": "general", "卫视": "general", "衛視": "general", "地方": "general",
+    "港澳台": "general", "国内": "general", "國內": "general", "国际": "general",
+    "國際": "general",
+    "religious": "religious", "religion": "religious", "宗教": "religious",
+    "business": "business", "财经": "business", "財經": "business",
+    "cooking": "cooking", "food": "cooking", "美食": "cooking",
+    "travel": "travel", "旅游": "travel", "旅遊": "travel",
+    "weather": "weather", "天气": "weather", "天氣": "weather",
+    "shop": "shop", "shopping": "shop", "购物": "shop", "購物": "shop",
+    "family": "family", "comedy": "comedy", "喜剧": "comedy", "喜劇": "comedy",
+    "culture": "culture", "文化": "culture", "science": "science", "科学": "science",
+    "auto": "auto", "汽车": "science", "legislative": "legislative",
+    "public": "public", "relax": "relax", "outdoor": "outdoor",
+    "lifestyle": "lifestyle",
+}
 
-def fetch_json(url: str, timeout: int, retries: int = 3) -> Any:
+COUNTRY_ALIASES = {"uk": "GB", "en": "GB"}
+
+
+def fetch_json(
+    url: str,
+    timeout: int,
+    retries: int = 3,
+    snapshot_path: str | None = None,
+) -> Any:
+    if snapshot_path and os.path.exists(snapshot_path):
+        with open(snapshot_path, encoding="utf-8") as handle:
+            return json.load(handle)
     last_error: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": "lumentv-catalog/1.0"})
+            request = urllib.request.Request(url, headers={"User-Agent": "lumentv-catalog/1.1"})
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                return json.load(response)
+                payload = json.load(response)
+            if snapshot_path:
+                os.makedirs(os.path.dirname(snapshot_path), exist_ok=True)
+                with open(snapshot_path, "w", encoding="utf-8") as handle:
+                    json.dump(payload, handle, ensure_ascii=False)
+            return payload
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            last_error = exc
+            if attempt < retries:
+                time.sleep(attempt * 2)
+    raise RuntimeError(f"failed to download {url}: {last_error}")
+
+
+def fetch_text(url: str, timeout: int, retries: int = 3, snapshot_path: str | None = None) -> str:
+    if snapshot_path and os.path.exists(snapshot_path):
+        with open(snapshot_path, encoding="utf-8") as handle:
+            return handle.read()
+    last_error: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "lumentv-catalog/1.1"})
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                text = response.read().decode("utf-8", errors="replace")
+            if snapshot_path:
+                os.makedirs(os.path.dirname(snapshot_path), exist_ok=True)
+                with open(snapshot_path, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            return text
+        except (urllib.error.URLError, TimeoutError) as exc:
             last_error = exc
             if attempt < retries:
                 time.sleep(attempt * 2)
@@ -114,7 +193,9 @@ def is_valid_stream_url(url: str) -> bool:
         return False
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         return False
-    return parsed.path.lower().endswith(VALID_SUFFIXES)
+    path = parsed.path.lower()
+    file_name = path.rsplit("/", 1)[-1].split(";", 1)[0]
+    return path.endswith(VALID_SUFFIXES) or file_name.endswith(VALID_SUFFIXES)
 
 
 def quality_rank(quality: str | None) -> int:
@@ -156,6 +237,386 @@ def primary_languages(feeds: list[dict[str, Any]]) -> dict[str, str]:
     return result
 
 
+def parse_m3u(text: str) -> list[dict[str, Any]]:
+    """Parse an extended M3U playlist into stream entries."""
+    entries: list[dict[str, Any]] = []
+    pending: dict[str, Any] | None = None
+    for raw in text.splitlines():
+        line = raw.strip().lstrip("\ufeff")
+        if not line:
+            continue
+        if line.startswith("#EXTINF"):
+            attributes = dict(re.findall(r'([A-Za-z0-9-]+)="([^"]*)"', line))
+            display = line.split(",", 1)[1].strip() if "," in line else ""
+            pending = {
+                "tvgId": (attributes.get("tvg-id") or "").strip() or None,
+                "name": display or (attributes.get("tvg-name") or "").strip(),
+                "logo": (attributes.get("tvg-logo") or "").strip() or None,
+                "group": (attributes.get("group-title") or "").strip() or None,
+                "userAgent": None,
+                "referrer": None,
+            }
+            continue
+        if pending is None:
+            continue
+        if line.startswith("#EXTVLCOPT:"):
+            option = line[len("#EXTVLCOPT:") :]
+            if "=" in option:
+                key, value = option.split("=", 1)
+                key = key.strip().lower()
+                value = value.strip().strip('"')
+                if key in ("http-user-agent", "user-agent"):
+                    pending["userAgent"] = value
+                elif key in ("http-referrer", "http-referer", "referrer"):
+                    pending["referrer"] = value
+            continue
+        if line.startswith("#EXTHTTP:"):
+            try:
+                payload = json.loads(line[len("#EXTHTTP:") :])
+            except json.JSONDecodeError:
+                payload = {}
+            if isinstance(payload, dict):
+                pending["userAgent"] = (
+                    payload.get("user-agent") or payload.get("User-Agent") or pending["userAgent"]
+                )
+                pending["referrer"] = (
+                    payload.get("referrer")
+                    or payload.get("referer")
+                    or payload.get("Referer")
+                    or pending["referrer"]
+                )
+            continue
+        if line.startswith("#"):
+            continue
+        if is_valid_stream_url(line):
+            pending["url"] = line
+            entries.append(pending)
+        pending = None
+    return entries
+
+
+GROUP_KEYWORDS = (
+    ("体育", "sports"),
+    ("運動", "sports"),
+    ("电影", "movies"),
+    ("電影", "movies"),
+    ("影视", "movies"),
+    ("影視", "movies"),
+    ("电视剧", "series"),
+    ("電視劇", "series"),
+    ("动画", "animation"),
+    ("動畫", "animation"),
+    ("少儿", "kids"),
+    ("少兒", "kids"),
+    ("儿童", "kids"),
+    ("兒童", "kids"),
+    ("音乐", "music"),
+    ("音樂", "music"),
+    ("新闻", "news"),
+    ("新聞", "news"),
+    ("纪录", "documentary"),
+    ("紀錄", "documentary"),
+    ("教育", "education"),
+    ("财经", "business"),
+    ("財經", "business"),
+    ("购物", "shop"),
+    ("購物", "shop"),
+    ("综艺", "entertainment"),
+    ("綜藝", "entertainment"),
+    ("娱乐", "entertainment"),
+    ("娛樂", "entertainment"),
+    ("旅游", "travel"),
+    ("旅遊", "travel"),
+    ("美食", "cooking"),
+    ("天气", "weather"),
+    ("天氣", "weather"),
+    ("宗教", "religious"),
+    ("戏曲", "culture"),
+    ("戲曲", "culture"),
+)
+
+
+def normalize_group(group: str | None) -> list[str]:
+    """Strip emoji and punctuation from a group-title and split it into tokens."""
+    if not group:
+        return []
+    cleaned = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", " ", group).casefold().strip()
+    return [token for token in cleaned.split() if token]
+
+
+def country_name_index(countries: list[dict[str, Any]]) -> dict[str, str]:
+    index: dict[str, str] = {}
+    for country in countries:
+        code = str(country["code"])
+        index[code.casefold()] = code
+        if country.get("name"):
+            index[str(country["name"]).casefold()] = code
+    for code, name in COUNTRY_NAMES_ID.items():
+        index.setdefault(name.casefold(), code)
+    return index
+
+
+def resolve_group(
+    group: str | None,
+    valid_categories: set[str],
+    country_index: dict[str, str],
+) -> tuple[str, str | None]:
+    """Map a group-title to (category id, country code)."""
+    tokens = normalize_group(group)
+    if not tokens:
+        return "other", None
+
+    for token in tokens:
+        mapped = GROUP_CATEGORIES.get(token)
+        if mapped and (mapped in valid_categories or mapped == "other"):
+            return mapped, None
+
+    joined = " ".join(tokens)
+    for keyword, category in GROUP_KEYWORDS:
+        if keyword in joined:
+            return category, None
+
+    for token in tokens:
+        if token in valid_categories:
+            return token, None
+
+    for token in tokens:
+        code = country_index.get(token)
+        if code:
+            # A group that only names a country holds general-interest channels.
+            return "general", code
+
+    return "other", None
+
+
+def country_from_tvg_id(tvg_id: str | None, country_codes: set[str]) -> str | None:
+    if not tvg_id or "." not in tvg_id:
+        return None
+    suffix = tvg_id.rsplit(".", 1)[-1].strip()
+    if not suffix:
+        return None
+    code = suffix.upper()
+    if len(code) == 2 and code in country_codes:
+        return code
+    alias = COUNTRY_ALIASES.get(suffix.lower())
+    if alias and alias in country_codes:
+        return alias
+    return None
+
+
+def slug(value: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "-", value.casefold()).strip("-")
+    return cleaned or "channel"
+
+
+def merge_extra_sources(
+    channels: list[dict[str, Any]],
+    entries_by_source: dict[str, list[dict[str, Any]]],
+    categories: list[dict[str, Any]],
+    countries: list[dict[str, Any]],
+    language_names: dict[str, str],
+    max_streams: int,
+) -> dict[str, int]:
+    """Merge extra playlist entries into the catalog.
+
+    A stream joins an existing channel when its tvg-id matches the channel id.
+    Otherwise a new channel is created with an id prefixed by the source name.
+    """
+    valid_categories = {str(category["id"]) for category in categories}
+    country_by_code = {str(country["code"]): country for country in countries}
+    country_codes = set(country_by_code)
+    country_index = country_name_index(countries)
+
+    by_id: dict[str, dict[str, Any]] = {channel["id"].casefold(): channel for channel in channels}
+    by_tvg: dict[str, dict[str, Any]] = dict(by_id)
+    urls_by_channel: dict[str, set[str]] = {
+        channel["id"]: {str(stream["url"]) for stream in channel["streams"]}
+        for channel in channels
+    }
+    added_streams = 0
+    added_channels = 0
+    touched_channels = 0
+
+    for source in sorted(entries_by_source):
+        for entry in entries_by_source[source]:
+            tvg_key = (entry.get("tvgId") or "").casefold() or None
+            target = by_tvg.get(tvg_key) if tvg_key else None
+
+            if target is None:
+                local = entry.get("tvgId") or slug(entry.get("name") or "")
+                channel_id = f"{source}:{local}"
+                if channel_id.casefold() in by_id:
+                    channel_id = f"{source}:{slug(entry.get('name') or '')}-{added_channels}"
+                category, group_country = resolve_group(
+                    entry.get("group"), valid_categories, country_index
+                )
+                country_code = country_from_tvg_id(entry.get("tvgId"), country_codes) or group_country
+                country = country_by_code.get(country_code) if country_code else None
+                language_code = None
+                if country:
+                    country_languages = [str(code) for code in (country.get("languages") or [])]
+                    language_code = country_languages[0] if country_languages else None
+                target = {
+                    "id": channel_id,
+                    "name": entry.get("name") or channel_id,
+                    "country": country_code,
+                    "countryName": (
+                        COUNTRY_NAMES_ID.get(country_code, str(country["name"])) if country else None
+                    ),
+                    "language": language_code,
+                    "languageName": language_names.get(language_code) if language_code else None,
+                    "categories": [category],
+                    "logo": entry.get("logo"),
+                    "source": source,
+                    "health": "unknown",
+                    "streams": [],
+                }
+                channels.append(target)
+                by_id[channel_id.casefold()] = target
+                if tvg_key:
+                    by_tvg[tvg_key] = target
+                urls_by_channel[channel_id] = set()
+                added_channels += 1
+
+            known_urls = urls_by_channel.setdefault(target["id"], set())
+            url = str(entry["url"])
+            if url in known_urls:
+                continue
+            known_urls.add(url)
+            stream: dict[str, Any] = {"url": url, "source": source}
+            if entry.get("userAgent"):
+                stream["userAgent"] = str(entry["userAgent"])
+            if entry.get("referrer"):
+                stream["referrer"] = str(entry["referrer"])
+            target["streams"].append(stream)
+            added_streams += 1
+            touched_channels += 1
+
+    for channel in channels:
+        channel["streams"] = channel["streams"][:max_streams]
+
+    return {
+        "addedChannels": added_channels,
+        "addedStreams": added_streams,
+        "touchedChannels": touched_channels,
+    }
+
+
+def apply_health(
+    channels: list[dict[str, Any]],
+    health: dict[str, Any],
+) -> dict[str, int]:
+    """Apply probe results: verified streams first, failed streams pruned."""
+    results = {
+        str(item.get("id")): item
+        for item in (health.get("channels") or [])
+        if item.get("id")
+    }
+    verified = 0
+    failed = 0
+    unknown = 0
+    dropped = 0
+
+    for channel in channels:
+        streams = channel.get("streams") or []
+        entry = results.get(channel["id"])
+        if entry is None:
+            for stream in streams:
+                stream["health"] = "unknown"
+            channel["health"] = "unknown"
+            unknown += 1
+            continue
+
+        checked_at = entry.get("checkedAt")
+        if entry.get("status") == "ok":
+            success_index = entry.get("streamIndex")
+            for index, stream in enumerate(streams):
+                if success_index is None:
+                    stream["health"] = "unknown"
+                elif index < success_index:
+                    stream["health"] = "fail"
+                elif index == success_index:
+                    stream["health"] = "ok"
+                    stream["latencyMs"] = entry.get("latencyMs")
+                    stream["verifiedAt"] = checked_at
+                else:
+                    stream["health"] = "unknown"
+            verified_streams = [stream for stream in streams if stream.get("health") == "ok"]
+            unknown_streams = [stream for stream in streams if stream.get("health") == "unknown"]
+            dropped += sum(1 for stream in streams if stream.get("health") == "fail")
+            channel["streams"] = verified_streams + unknown_streams
+            channel["health"] = "ok"
+            channel["latencyMs"] = entry.get("latencyMs")
+            channel["verifiedAt"] = checked_at
+            verified += 1
+        else:
+            tried = int(entry.get("streamsTried") or 0)
+            for index, stream in enumerate(streams):
+                stream["health"] = "fail" if index < tried else "unknown"
+            channel["health"] = "fail"
+            channel["verifiedAt"] = checked_at
+            failed += 1
+
+    return {
+        "verified": verified,
+        "failed": failed,
+        "unknown": unknown,
+        "droppedStreams": dropped,
+    }
+
+
+def compute_stats(
+    channels: list[dict[str, Any]],
+    categories: list[dict[str, Any]],
+    countries: list[dict[str, Any]],
+) -> dict[str, Any]:
+    category_order = {str(c["id"]): index for index, c in enumerate(categories)}
+    category_names = {
+        str(c["id"]): CATEGORY_NAMES_ID.get(str(c["id"]), str(c["name"])) for c in categories
+    }
+    category_names["other"] = "Lainnya"
+    category_index = {**category_order, "other": len(categories)}
+    country_by_code = {str(c["code"]): c for c in countries}
+
+    category_counts: dict[str, int] = {}
+    country_counts: dict[str, int] = {}
+    stream_total = 0
+    for channel in channels:
+        stream_total += len(channel["streams"])
+        for category in channel["categories"]:
+            category_counts[category] = category_counts.get(category, 0) + 1
+        code = channel.get("country")
+        if code:
+            country_counts[str(code)] = country_counts.get(str(code), 0) + 1
+
+    category_summary = [
+        {"id": cid, "name": category_names.get(cid, cid), "count": count}
+        for cid, count in sorted(
+            category_counts.items(),
+            key=lambda item: (-item[1], category_index.get(item[0], 999), item[0]),
+        )
+    ]
+
+    country_summary = [
+        {
+            "code": code,
+            "name": COUNTRY_NAMES_ID.get(code, str(country_by_code[code]["name"])),
+            "count": count,
+        }
+        for code, count in country_counts.items()
+        if code in country_by_code
+    ]
+    country_summary.sort(key=lambda item: (-item["count"], item["name"].casefold(), item["code"]))
+
+    return {
+        "channelCount": len(channels),
+        "streamCount": stream_total,
+        "verifiedChannels": sum(1 for channel in channels if channel.get("health") == "ok"),
+        "categories": category_summary,
+        "countries": country_summary,
+    }
+
+
 def build_catalog(
     channels: list[dict[str, Any]],
     streams: list[dict[str, Any]],
@@ -189,14 +650,10 @@ def build_catalog(
             logos_by_channel.setdefault(str(channel_id), []).append(logo)
 
     feed_language = primary_languages(feeds)
-
     valid_categories = {str(c["id"]) for c in categories}
     category_order = {str(c["id"]): index for index, c in enumerate(categories)}
 
     catalog_channels: list[dict[str, Any]] = []
-    category_counts: dict[str, int] = {}
-    country_counts: dict[str, int] = {}
-    stream_total = 0
 
     ordered_channels = sorted(
         channels,
@@ -221,7 +678,7 @@ def build_catalog(
             label = str(stream.get("title") or "").strip()
             if labels:
                 label = f"{label} ({', '.join(labels)})" if label else ", ".join(labels)
-            entry: dict[str, Any] = {"url": str(stream["url"])}
+            entry: dict[str, Any] = {"url": str(stream["url"]), "source": "iptv-org"}
             if stream.get("quality"):
                 entry["quality"] = str(stream["quality"])
             if label:
@@ -266,6 +723,8 @@ def build_catalog(
             "languageName": language_names.get(language_code) if language_code else None,
             "categories": raw_categories,
             "logo": best_logo(logos_by_channel.get(channel_id, [])),
+            "source": "iptv-org",
+            "health": "unknown",
             "streams": deduped,
         }
         alt_names = [
@@ -277,50 +736,11 @@ def build_catalog(
             entry["altNames"] = sorted(set(alt_names))
 
         catalog_channels.append(entry)
-        stream_total += len(deduped)
-        for category in raw_categories:
-            category_counts[category] = category_counts.get(category, 0) + 1
-        if country_code:
-            key = str(country_code)
-            country_counts[key] = country_counts.get(key, 0) + 1
-
-    category_names = {
-        str(c["id"]): CATEGORY_NAMES_ID.get(str(c["id"]), str(c["name"])) for c in categories
-    }
-    category_names["other"] = "Lainnya"
-    category_index = {
-        **{str(c["id"]): index for index, c in enumerate(categories)},
-        "other": len(categories),
-    }
-
-    category_summary = [
-        {"id": cid, "name": category_names[cid], "count": count}
-        for cid, count in sorted(
-            category_counts.items(),
-            key=lambda item: (-item[1], category_index.get(item[0], 999), item[0]),
-        )
-    ]
-
-    country_summary = [
-        {
-            "code": code,
-            "name": COUNTRY_NAMES_ID.get(code, str(country_by_code[code]["name"])),
-            "count": count,
-        }
-        for code, count in country_counts.items()
-        if code in country_by_code
-    ]
-    country_summary.sort(key=lambda item: (-item["count"], item["name"].casefold(), item["code"]))
 
     return {
         "version": 1,
         "generatedAt": "",
-        "stats": {
-            "channelCount": len(catalog_channels),
-            "streamCount": stream_total,
-            "categories": category_summary,
-            "countries": country_summary,
-        },
+        "stats": {},
         "channels": catalog_channels,
     }
 
@@ -337,10 +757,40 @@ def main() -> int:
         or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         help="Date stamped into the catalog (defaults to today in UTC).",
     )
+    parser.add_argument(
+        "--snapshot-dir",
+        default=None,
+        help="Cache downloads here and reuse them on the next run.",
+    )
+    parser.add_argument(
+        "--extra-source",
+        action="append",
+        default=None,
+        metavar="ID=URL",
+        help="Additional M3U playlist source. Can be repeated.",
+    )
+    parser.add_argument("--skip-extra-sources", action="store_true")
+    parser.add_argument(
+        "--health",
+        default=None,
+        help="Health report from tools/check_streams.py to merge into the catalog.",
+    )
     args = parser.parse_args()
 
+    def snapshot(name: str) -> str | None:
+        if not args.snapshot_dir:
+            return None
+        return os.path.join(args.snapshot_dir, name)
+
     names = ("channels", "streams", "categories", "countries", "languages", "logos", "feeds")
-    api = {name: fetch_json(f"{args.api_base}/{name}.json", args.timeout) for name in names}
+    api = {
+        name: fetch_json(
+            f"{args.api_base}/{name}.json",
+            args.timeout,
+            snapshot_path=snapshot(f"api-{name}.json"),
+        )
+        for name in names
+    }
 
     catalog = build_catalog(
         channels=api["channels"],
@@ -352,6 +802,47 @@ def main() -> int:
         languages=api["languages"],
         max_streams=args.max_streams,
     )
+
+    sources: list[tuple[str, str]] = []
+    if not args.skip_extra_sources:
+        sources = list(EXTRA_SOURCES)
+    if args.extra_source:
+        for item in args.extra_source:
+            if "=" not in item:
+                raise SystemExit("--extra-source harus berbentuk ID=URL")
+            source_id, source_url = item.split("=", 1)
+            sources.append((source_id.strip(), source_url.strip()))
+
+    entries_by_source: dict[str, list[dict[str, Any]]] = {}
+    for source_id, source_url in sources:
+        text = fetch_text(
+            source_url,
+            args.timeout,
+            snapshot_path=snapshot(f"source-{source_id}.m3u8"),
+        )
+        entries = parse_m3u(text)
+        if entries:
+            entries_by_source[source_id] = entries
+
+    language_names = {str(item["code"]): str(item["name"]) for item in api["languages"]}
+    merge_info = merge_extra_sources(
+        channels=catalog["channels"],
+        entries_by_source=entries_by_source,
+        categories=api["categories"],
+        countries=api["countries"],
+        language_names=language_names,
+        max_streams=args.max_streams,
+    )
+
+    catalog["channels"].sort(key=lambda c: (str(c["name"]).casefold(), str(c["id"])))
+
+    health_info = None
+    if args.health:
+        with open(args.health, encoding="utf-8") as handle:
+            health_report = json.load(handle)
+        health_info = apply_health(catalog["channels"], health_report)
+
+    catalog["stats"] = compute_stats(catalog["channels"], api["categories"], api["countries"])
     catalog["generatedAt"] = args.generated_at
 
     output_dir = os.path.dirname(os.path.abspath(args.output))
@@ -362,7 +853,26 @@ def main() -> int:
 
     stats = catalog["stats"]
     print(f"wrote {args.output}")
-    print(f"channels={stats['channelCount']} streams={stats['streamCount']}")
+    print(
+        f"channels={stats['channelCount']} streams={stats['streamCount']} "
+        f"verified={stats['verifiedChannels']}"
+    )
+    print(
+        "extra sources: "
+        + ", ".join(
+            f"{source}={len(entries)} entries"
+            for source, entries in sorted(entries_by_source.items())
+        )
+    )
+    print(
+        f"merged: channels+{merge_info['addedChannels']} streams+{merge_info['addedStreams']} "
+        f"touched={merge_info['touchedChannels']}"
+    )
+    if health_info:
+        print(
+            f"health: verified={health_info['verified']} failed={health_info['failed']} "
+            f"unknown={health_info['unknown']} droppedStreams={health_info['droppedStreams']}"
+        )
     print("top categories:")
     for item in stats["categories"][:10]:
         print(f"  {item['id']:<14} {item['count']:>5}  {item['name']}")

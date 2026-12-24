@@ -36,7 +36,9 @@ import com.rollinkxx.lumentv.ui.components.ChannelTile
 import com.rollinkxx.lumentv.ui.components.EmptyState
 import com.rollinkxx.lumentv.ui.components.ErrorState
 import com.rollinkxx.lumentv.ui.components.LoadingState
+import com.rollinkxx.lumentv.ui.components.LumenChip
 import com.rollinkxx.lumentv.ui.components.RequestInitialFocus
+import com.rollinkxx.lumentv.ui.components.VerifiedEmptyState
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 
 @Composable
@@ -65,8 +67,7 @@ fun ChannelListScreen(
         ListSource.History -> stringResource(R.string.history_empty)
         else -> stringResource(R.string.channel_list_empty)
     }
-    val showClearHistory =
-        viewModel.source == ListSource.History && state.channels.isNotEmpty()
+    val showClearHistory = viewModel.source == ListSource.History && state.channels.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -79,7 +80,7 @@ fun ChannelListScreen(
                 start = if (isTv) 32.dp else 16.dp,
                 end = if (isTv) 32.dp else 16.dp,
                 top = if (isTv) 24.dp else 12.dp,
-                bottom = 8.dp,
+                bottom = 6.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -100,7 +101,15 @@ fun ChannelListScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(R.string.channel_count, state.channels.size),
+                    text = if (state.verifiedOnly) {
+                        stringResource(
+                            R.string.home_hero_stats,
+                            state.totalCount,
+                            state.verifiedCount,
+                        )
+                    } else {
+                        stringResource(R.string.channel_count, state.totalCount)
+                    },
                     color = LumenColors.TextSecondary,
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -111,10 +120,46 @@ fun ChannelListScreen(
                 }
             }
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = if (isTv) 32.dp else 16.dp,
+                    end = if (isTv) 32.dp else 16.dp,
+                    bottom = 8.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LumenChip(
+                text = stringResource(R.string.filter_verified),
+                selected = state.verifiedOnly,
+                isTv = isTv,
+                onClick = { viewModel.setVerifiedOnly(true) },
+                accent = LumenColors.Teal,
+                modifier = Modifier.testTag(TestTags.FILTER_VERIFIED),
+            )
+            LumenChip(
+                text = stringResource(R.string.filter_all),
+                selected = !state.verifiedOnly,
+                isTv = isTv,
+                onClick = { viewModel.setVerifiedOnly(false) },
+                modifier = Modifier.testTag(TestTags.FILTER_ALL),
+            )
+        }
         when {
             state.isLoading -> LoadingState(isTv, Modifier.fillMaxWidth().weight(1f))
             state.hasError -> ErrorState(isTv, viewModel::load, Modifier.fillMaxWidth().weight(1f))
-            state.channels.isEmpty() -> EmptyState(emptyMessage, Modifier.fillMaxWidth().weight(1f))
+            state.channels.isEmpty() -> {
+                if (state.verifiedOnly && state.totalCount > 0) {
+                    VerifiedEmptyState(
+                        isTv = isTv,
+                        onShowAll = { viewModel.setVerifiedOnly(false) },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                } else {
+                    EmptyState(emptyMessage, Modifier.fillMaxWidth().weight(1f))
+                }
+            }
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(if (isTv) 220.dp else 140.dp),
                 state = gridState,

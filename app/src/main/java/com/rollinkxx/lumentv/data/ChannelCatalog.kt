@@ -45,6 +45,10 @@ class ChannelCatalog(
 
     fun channelsInOrder(ids: List<String>): List<Channel> = ids.mapNotNull { byId[it] }
 
+    val verifiedChannels: List<Channel> by lazy { ChannelFilters.apply(channels, verifiedOnly = true) }
+
+    fun verifiedCount(candidates: List<Channel>): Int = candidates.count { it.isVerified }
+
     fun search(query: String, limit: Int = SEARCH_LIMIT): List<Channel> {
         val needle = query.trim().lowercase()
         if (needle.length < MIN_SEARCH_LENGTH) return emptyList()
@@ -66,4 +70,10 @@ class ChannelCatalog(
         const val MIN_SEARCH_LENGTH = 2
         const val SEARCH_LIMIT = 200
     }
+}
+
+/** Filters shared by every channel list so the verified toggle behaves the same way. */
+object ChannelFilters {
+    fun apply(channels: List<Channel>, verifiedOnly: Boolean): List<Channel> =
+        if (verifiedOnly) channels.filter { it.isVerified } else channels
 }

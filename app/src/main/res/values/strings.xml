@@ -44,4 +44,23 @@
     <string name="player_error_hint">Semua stream dan cadangannya gagal. Coba lagi nanti atau pilih channel lain.</string>
     <string name="player_no_stream">Channel ini belum punya stream yang bisa diputar.</string>
     <string name="tv_hint">Gunakan tombol OK pada remote untuk memilih</string>
+
+    <string name="filter_verified">Terverifikasi</string>
+    <string name="filter_all">Semua</string>
+    <string name="verified_badge">Terverifikasi</string>
+    <string name="verified_count">%1$d terverifikasi</string>
+    <string name="home_hero_stats">%1$d channel · %2$d terverifikasi</string>
+    <string name="home_featured">Channel pilihan</string>
+    <string name="home_open_all">Lihat semua</string>
+    <string name="home_search_hint">Cari channel, kategori, atau negara</string>
+    <string name="empty_verified_title">Belum ada channel terverifikasi di sini</string>
+    <string name="empty_verified_hint">Pilih Semua untuk melihat seluruh channel di bagian ini.</string>
+    <string name="search_clear">Hapus pencarian</string>
+    <string name="search_results_count">%1$d hasil</string>
+    <string name="player_brightness">Kecerahan</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_minimize">Perkecil</string>
+    <string name="player_favorite_short">Favorit</string>
+    <string name="player_unfavorite_short">Batal</string>
+    <string name="player_controls_hint">Ketuk layar atau tekan OK untuk menampilkan kontrol</string>
 </resources>

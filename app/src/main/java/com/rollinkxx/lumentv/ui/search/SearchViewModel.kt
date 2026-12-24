@@ -3,6 +3,7 @@ package com.rollinkxx.lumentv.ui.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rollinkxx.lumentv.AppContainer
+import com.rollinkxx.lumentv.data.ChannelFilters
 import com.rollinkxx.lumentv.data.model.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,6 +19,8 @@ data class SearchUiState(
     val query: String = "",
     val isSearching: Boolean = false,
     val results: List<Channel> = emptyList(),
+    val totalMatches: Int = 0,
+    val verifiedOnly: Boolean = true,
     val favorites: Set<String> = emptySet(),
     val failed: Set<String> = emptySet(),
 )
@@ -28,6 +31,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    private var matches: List<Channel> = emptyList()
 
     init {
         viewModelScope.launch {
@@ -46,16 +50,40 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(query = query) }
         searchJob?.cancel()
         val needle = query.trim()
-        if (needle.length < 2) {
-            _state.update { it.copy(results = emptyList(), isSearching = false) }
+        if (needle.length < MIN_QUERY_LENGTH) {
+            matches = emptyList()
+            _state.update {
+                it.copy(results = emptyList(), totalMatches = 0, isSearching = false)
+            }
             return
         }
         searchJob = viewModelScope.launch {
             _state.update { it.copy(isSearching = true) }
             delay(250)
             val catalog = runCatching { container.channelRepository.catalog() }.getOrNull()
-            val results = withContext(Dispatchers.Default) { catalog?.search(needle).orEmpty() }
-            _state.update { it.copy(results = results, isSearching = false) }
+            val found = withContext(Dispatchers.Default) { catalog?.search(needle).orEmpty() }
+            matches = found
+            _state.update {
+                it.copy(
+                    results = ChannelFilters.apply(found, it.verifiedOnly),
+                    totalMatches = found.size,
+                    isSearching = false,
+                )
+            }
         }
+    }
+
+    fun setVerifiedOnly(verifiedOnly: Boolean) {
+        if (_state.value.verifiedOnly == verifiedOnly) return
+        _state.update {
+            it.copy(
+                verifiedOnly = verifiedOnly,
+                results = ChannelFilters.apply(matches, verifiedOnly),
+            )
+        }
+    }
+
+    private companion object {
+        const val MIN_QUERY_LENGTH = 2
     }
 }
