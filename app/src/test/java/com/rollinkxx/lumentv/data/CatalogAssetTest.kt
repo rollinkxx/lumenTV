@@ -82,6 +82,9 @@ class CatalogAssetTest {
     private fun isSupportedUrl(url: String): Boolean {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return false
         val path = url.substringBefore('?').substringBefore('#').lowercase()
-        return path.endsWith(".m3u8") || path.endsWith(".mpd") || path.endsWith(".ts")
+        val pathWithoutParams = path.substringBefore(';')
+        return pathWithoutParams.endsWith(".m3u8") ||
+            pathWithoutParams.endsWith(".mpd") ||
+            pathWithoutParams.endsWith(".ts")
     }
 }
