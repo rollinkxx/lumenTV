@@ -73,9 +73,10 @@ class PlayerControlsTest {
             if (composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
                     .fetchSemanticsNodes().isEmpty()
             ) {
-                // Controls already auto-hid; tap the surface to bring them back.
+                // Controls already auto-hid; a D-pad center press brings them back
+                // on both the phone and the TV AVD.
                 InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-                    "input tap 540 1200",
+                    "input keyevent 23",
                 ).close()
                 composeRule.waitUntil(timeoutMillis = 10_000) {
                     composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
@@ -144,11 +145,15 @@ class PlayerControlsTest {
     fun homeKeyAutoEntersPictureInPictureWhenSupported() {
         launchPlayer().use { scenario ->
             var supportsPip = false
+            var isTv = false
             scenario.onActivity { activity ->
+                isTv = DeviceMode.isTelevision(activity)
                 supportsPip = activity.packageManager
                     .hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
             }
-            if (!supportsPip) return@use
+            // Home-key auto-enter is a phone behaviour; the TV Home key belongs to
+            // the launcher, so only the button path is asserted there.
+            if (!supportsPip || isTv) return@use
 
             var hasStreams = false
             val streamDeadline = SystemClock.elapsedRealtime() + 20_000

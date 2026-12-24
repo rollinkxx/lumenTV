@@ -178,6 +178,15 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x99000000),
+                                Color(0x33000000),
+                                Color(0x99000000),
+                            ),
+                        ),
+                    )
                     .safeDrawingPadding()
                     .testTag(TestTags.PLAYER_CONTROLS),
             ) {
@@ -253,10 +262,10 @@ fun PlayerScreen(
                     value = brightness,
                     onChange = ::changeBrightness,
                     isTv = isTv,
-                    trackHeight = if (portrait) 120 else 160,
+                    trackHeight = if (portrait) 118 else 150,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .padding(start = if (isTv) 24.dp else 12.dp)
+                        .padding(start = if (isTv) 32.dp else 20.dp)
                         .testTag(TestTags.BRIGHTNESS_SLIDER),
                     glyph = { tint -> BrightnessGlyph(tint = tint, modifier = Modifier.fillMaxSize()) },
                 )
@@ -266,10 +275,10 @@ fun PlayerScreen(
                     value = volumeIndex.toFloat() / maxVolume,
                     onChange = ::changeVolume,
                     isTv = isTv,
-                    trackHeight = if (portrait) 120 else 160,
+                    trackHeight = if (portrait) 118 else 150,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(end = if (isTv) 24.dp else 12.dp)
+                        .padding(end = if (isTv) 32.dp else 20.dp)
                         .testTag(TestTags.VOLUME_SLIDER),
                     glyph = { tint ->
                         VolumeGlyph(
@@ -288,7 +297,7 @@ fun PlayerScreen(
                             .align(Alignment.TopEnd)
                             .padding(
                                 top = if (isTv) 78.dp else 58.dp,
-                                end = if (isTv) 24.dp else 12.dp,
+                                end = if (isTv) 32.dp else 20.dp,
                             )
                             .testTag(TestTags.MINIMIZE_BUTTON),
                     ) {

@@ -29,12 +29,13 @@ terverifikasi.
   ditutup.
 - Rotasi layar mengikuti pengguna di HP (tidak ada pemaksaan landscape); player TV tetap
   landscape.
-- Minimize ala picture-in-picture di HP: tombol Perkecil berikon di kontrol player, masuk
-  PiP otomatis saat menekan Home (API 31+ memakai auto-enter, versi lama memakai
-  `onUserLeaveHint`), rasio 16:9 dengan source rect hint video. Saat PiP, playback lanjut
-  dan overlay kontrol/slider disembunyikan. Expand mengembalikan full screen dengan channel
-  dan posisi playback yang sama; menutup PiP menghentikan playback dan melepas player.
-  Perangkat tanpa `FEATURE_PICTURE_IN_PICTURE` tidak menampilkan tombol dan tidak crash.
+- Minimize ala picture-in-picture di setiap perangkat yang melaporkan
+  `FEATURE_PICTURE_IN_PICTURE`, termasuk Android TV / Google TV: tombol Perkecil berikon di
+  kontrol player, masuk PiP otomatis saat menekan Home (API 31+ memakai auto-enter, versi
+  lama memakai `onUserLeaveHint`), rasio 16:9 dengan source rect hint video. Saat PiP,
+  playback lanjut dan overlay kontrol/slider disembunyikan. Expand mengembalikan full screen
+  dengan channel dan posisi playback yang sama; menutup PiP menghentikan playback dan
+  melepas player. Tombol hanya disembunyikan bila fitur itu tidak ada, tanpa crash.
 - Satu codebase, dua layout: Compose for TV (`androidx.tv:tv-material`) dan Material3.
 
 ## Sumber data
@@ -228,9 +229,9 @@ izinkan pemasangan dari sumber tidak dikenal.
 - Instrumented test (`app/src/androidTest`): alur beranda -> kategori -> daftar channel ->
   kembali, membuka player dari daftar channel, pemutaran HLS lokal sampai state siap,
   slider kecerahan dan volume muncul bersama kontrol lalu hilang otomatis, rotasi tidak
-  dipaksa landscape di HP (activity tidak dibuat ulang), PiP lewat tombol dan lewat Home
-  (playback lanjut, overlay hilang, state utuh saat expand), serta pemutaran channel
-  terverifikasi dengan internet nyata. Test fungsional memakai media lokal
+  dipaksa landscape di HP (activity tidak dibuat ulang), PiP lewat tombol di perangkat yang
+  mendukung PiP dan lewat Home di HP (playback lanjut, overlay hilang, state utuh saat
+  expand), serta pemutaran channel terverifikasi dengan internet nyata. Test fungsional memakai media lokal
   `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 
 ## CI

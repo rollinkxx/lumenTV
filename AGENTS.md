@@ -74,12 +74,16 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
   `SCREEN_ORIENTATION_SENSOR_LANDSCAPE` bila `DeviceMode.isTelevision`. Manifest tetap
   menyimpan `configChanges`, jadi rotasi tidak membuat ulang activity. Kecerahan window
   dikembalikan ke `BRIGHTNESS_OVERRIDE_NONE` di `onDestroy`.
-- Kontrol player memakai overlay yang hilang otomatis setelah 4 detik; slider kecerahan dan
-  volume adalah custom composable yang menangani sentuh dan tombol arah D-pad.
+- Kontrol player memakai overlay yang hilang otomatis setelah 4 detik. Overlay memakai scrim
+  gradien penuh layar, dan slider kecerahan/volume berada di panel translusen 64 dp (78 dp di
+  TV) dengan margin 20/32 dp supaya label tidak terpotong. Slider menangani sentuh dan D-pad.
+  Test PiP memakai tombol bila fitur tersedia; test Home auto-enter hanya dijalankan di HP
+  karena tombol Home TV milik launcher.
 - PiP: `PlayerActivity` memakai `supportsPictureInPicture`, rasio 16:9, source rect hint
   dari `PlayerViewModel.videoSourceRectHint()`, `setAutoEnterEnabled(true)` di API 31+, dan
-  `onUserLeaveHint` untuk API 24-30. Tombol Perkecil hanya muncul bila perangkat punya
-  `FEATURE_PICTURE_IN_PICTURE` dan bukan TV. Video (`PlayerView`) berada di `FrameLayout`
+  `onUserLeaveHint` untuk API 24-30. Tombol Perkecil muncul di perangkat mana pun yang
+  punya `FEATURE_PICTURE_IN_PICTURE`, termasuk Android TV/Google TV; hanya fitur yang tidak
+  ada yang menyembunyikannya. Video (`PlayerView`) berada di `FrameLayout`
   activity, di luar Compose, sehingga overlay kontrol bisa disembunyikan dengan
   `View.INVISIBLE` walau recomposition Compose berhenti saat PiP. Overlay disembunyikan
   sebelum masuk PiP; lifecycle start/stop pindah ke activity, stop ditunda 600 ms dan

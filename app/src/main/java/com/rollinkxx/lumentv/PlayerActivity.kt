@@ -66,8 +66,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private val canMinimize: Boolean
-        get() = !DeviceMode.isTelevision(this) &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        get() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
     /** True while the overlay is hidden because the activity is in PiP. */
     val isOverlayHiddenForPictureInPicture: Boolean

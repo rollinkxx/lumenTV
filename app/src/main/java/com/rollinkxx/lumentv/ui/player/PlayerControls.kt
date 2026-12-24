@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rollinkxx.lumentv.ui.theme.LumenColors
@@ -67,7 +68,11 @@ fun VerticalLevelSlider(
     fun emit(next: Float) = onChange(next.coerceIn(0f, 1f))
 
     Column(
-        modifier = modifier,
+        modifier = modifier
+            .width(if (isTv) 78.dp else 64.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color(0x66000000))
+            .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(modifier = Modifier.size(if (isTv) 26.dp else 22.dp)) { glyph(accent) }
@@ -143,7 +148,12 @@ fun VerticalLevelSlider(
             text = description,
             color = if (focused) LumenColors.Gold else LumenColors.TextSecondary,
             fontSize = 10.sp,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
         )
     }
 }
