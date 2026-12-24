@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
@@ -19,7 +20,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.UiDevice
 import com.rollinkxx.lumentv.core.DeviceMode
 import com.rollinkxx.lumentv.core.TestTags
 import java.io.File
@@ -182,21 +182,40 @@ class PlayerControlsTest {
             scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
             if (isTv) return@use
 
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val device = UiDevice.getInstance(instrumentation)
-            val previousAutoRotate = shell("settings get system accelerometer_rotation").trim()
+            val previousAutoRotate = shell("settings get system accelerometer_rotation")
+                .trim()
+                .ifBlank { "1" }
+            var identityBefore = 0
+            scenario.onActivity { activity ->
+                identityBefore = System.identityHashCode(activity)
+            }
             try {
                 shell("settings put system accelerometer_rotation 0")
+                // SENSOR ignores the user's rotation lock; USER would honour it.
                 assertEquals(
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR,
                     requestedOrientation(scenario),
                 )
-                device.setOrientationLeft()
-                waitForOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE)
+                // UiDevice.setOrientation* freezes the accelerometer, so a SENSOR
+                // activity correctly keeps its last sensor orientation. The host
+                // runner watches this marker and injects a real accelerometer
+                // vector through the emulator console instead.
+                Log.i(ROTATION_TAG, "REQUEST_LANDSCAPE")
+                waitForOrientation(
+                    scenario,
+                    Configuration.ORIENTATION_LANDSCAPE,
+                    SENSOR_ROTATION_TIMEOUT_MS,
+                )
+                scenario.onActivity { activity ->
+                    assertEquals(
+                        "activity dibuat ulang saat rotasi sensor",
+                        identityBefore,
+                        System.identityHashCode(activity),
+                    )
+                }
                 captureScreenshot("15-phone-sensor-landscape")
             } finally {
-                device.setOrientationNatural()
-                device.unfreezeRotation()
+                Log.i(ROTATION_TAG, "REQUEST_RESET")
                 shell("settings put system accelerometer_rotation $previousAutoRotate")
             }
         }
@@ -437,8 +456,9 @@ class PlayerControlsTest {
     private fun waitForOrientation(
         scenario: ActivityScenario<PlayerActivity>,
         expected: Int,
+        timeoutMs: Long = ORIENTATION_TIMEOUT_MS,
     ) {
-        val deadline = SystemClock.elapsedRealtime() + ORIENTATION_TIMEOUT_MS
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline) {
             if (scenario.state == Lifecycle.State.DESTROYED) {
                 throw AssertionError("PlayerActivity selesai sebelum orientasi berubah")
@@ -485,6 +505,8 @@ class PlayerControlsTest {
     private companion object {
         val SAMPLE_FILES = listOf("sample.m3u8", "sample0.ts", "sample1.ts")
         const val ORIENTATION_TIMEOUT_MS = 20_000L
+        const val SENSOR_ROTATION_TIMEOUT_MS = 30_000L
+        const val ROTATION_TAG = "LumenRotate"
         const val PIP_TIMEOUT_MS = 15_000L
         const val PIP_SETTLE_MS = 2_000L
     }

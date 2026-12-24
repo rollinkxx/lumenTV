@@ -16,7 +16,29 @@ adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
 adb shell settings put global animator_duration_scale 0 || true
 
+# The sensor rotation test asks for a real accelerometer vector. UiDevice
+# rotation helpers freeze the sensor, which a SENSOR activity correctly
+# ignores, so the emulator console injects the vector instead.
+rotation_helper_pid=""
+if [ "$device_name" = "phone" ]; then
+  adb logcat -c >/dev/null 2>&1 || true
+  (
+    adb logcat -s LumenRotate:I 2>/dev/null | while IFS= read -r line; do
+      case "$line" in
+        *REQUEST_LANDSCAPE*) adb emu sensor set acceleration 9.81:0:0 >/dev/null 2>&1 ;;
+        *REQUEST_RESET*) adb emu sensor set acceleration 0:9.81:0 >/dev/null 2>&1 ;;
+      esac
+    done
+  ) &
+  rotation_helper_pid=$!
+fi
+
 ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || exit_code=$?
+
+if [ -n "$rotation_helper_pid" ]; then
+  kill "$rotation_helper_pid" 2>/dev/null || true
+  adb emu sensor set acceleration 0:9.81:0 >/dev/null 2>&1 || true
+fi
 
 adb logcat -d -v threadtime > "artifacts/logcat-${device_name}.log" || true
 

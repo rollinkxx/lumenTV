@@ -2,9 +2,11 @@ package com.rollinkxx.lumentv
 
 import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,11 +29,17 @@ class AppFlowTest {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(TestTags.HOME_GRID)
+            .performScrollToNode(hasTestTag(TestTags.HOME_INDONESIA))
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(TestTags.HOME_INDONESIA).fetchSemanticsNodes().isNotEmpty()
+        }
+        captureScreenshot("01-home")
+        composeRule.onNodeWithTag(TestTags.HOME_GRID)
+            .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag(TestTags.HOME_INDONESIA).assertExists()
-        captureScreenshot("01-home")
 
         // Semantics click works on TV remotes as well as touch screens.
         composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
@@ -57,6 +65,11 @@ class AppFlowTest {
     @Test
     fun channelTileOpensThePlayer() {
         composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(TestTags.HOME_GRID)
+            .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
+        composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
