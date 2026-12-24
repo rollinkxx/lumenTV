@@ -1,6 +1,7 @@
 package com.rollinkxx.lumentv.ui.player
 
 import android.view.ViewGroup
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.core.TestTags
@@ -43,6 +45,7 @@ import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.components.RequestInitialFocus
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 
+@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel,

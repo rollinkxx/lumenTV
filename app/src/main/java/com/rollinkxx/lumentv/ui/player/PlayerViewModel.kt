@@ -1,10 +1,12 @@
 package com.rollinkxx.lumentv.ui.player
 
+import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -41,6 +43,7 @@ data class PlayerUiState(
     val failure: PlayerFailure? = null,
 )
 
+@OptIn(UnstableApi::class)
 class PlayerViewModel(
     private val container: AppContainer,
     private val channelId: String?,
