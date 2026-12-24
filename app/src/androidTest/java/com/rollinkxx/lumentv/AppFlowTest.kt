@@ -1,13 +1,11 @@
 package com.rollinkxx.lumentv
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.rollinkxx.lumentv.core.TestTags
@@ -33,7 +31,9 @@ class AppFlowTest {
         }
         captureScreenshot("01-home")
 
-        composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0].performClick()
+        // Semantics click works on TV remotes as well as touch screens.
+        composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
 
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CHANNEL_GRID).fetchSemanticsNodes().isNotEmpty()
@@ -54,9 +54,9 @@ class AppFlowTest {
 
     private fun captureScreenshot(name: String) {
         runCatching {
-            val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val directory = File(context.getExternalFilesDir(null), "screenshots")
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val bitmap: Bitmap = instrumentation.uiAutomation.takeScreenshot()
+            val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "screenshots")
             directory.mkdirs()
             FileOutputStream(File(directory, "$name.png")).use { output ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 90, output)

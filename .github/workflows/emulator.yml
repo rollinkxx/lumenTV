@@ -80,17 +80,7 @@ jobs:
           emulator-options: >-
             -no-window -no-audio -no-boot-anim -no-snapshot
             -gpu swiftshader_indirect -camera-back none -camera-front none
-          script: |
-            set +e
-            TEST_EXIT=0
-            ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || TEST_EXIT=$?
-            mkdir -p artifacts
-            adb logcat -d -v threadtime > "artifacts/logcat-${{ matrix.name }}.log" || true
-            adb shell am start -n com.rollinkxx.lumentv/.MainActivity || true
-            sleep 10
-            adb exec-out screencap -p > "artifacts/screenshot-${{ matrix.name }}-launch.png" || true
-            adb pull /sdcard/Android/data/com.rollinkxx.lumentv/files/screenshots "artifacts/test-screenshots-${{ matrix.name }}" || true
-            exit $TEST_EXIT
+          script: bash .github/scripts/run-instrumented-tests.sh ${{ matrix.name }}
 
       - name: Upload emulator artifacts
         if: always()

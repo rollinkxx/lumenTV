@@ -19,7 +19,7 @@ import com.rollinkxx.lumentv.ui.theme.LumenAppTheme
 
 class PlayerActivity : ComponentActivity() {
 
-    private val viewModel: PlayerViewModel by viewModels {
+    val viewModel: PlayerViewModel by viewModels {
         val container = (application as LumenTvApp).container
         ViewModelFactory {
             PlayerViewModel(
