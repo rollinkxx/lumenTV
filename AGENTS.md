@@ -36,6 +36,13 @@ oleh agen orkestrator. Pembagiannya: orkestrator menulis instruksi, meninjau has
 yang lulus gate, dan menerbitkan rilis; agen implementer mengerjakan kode, menjalankan CI, dan
 melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository secret.
 
+Aturan tetap dari pemilik repo:
+
+- Orkestrator memantau sampai gate lulus, lalu merge PR dan menerbitkan rilis APK tanpa meminta
+  konfirmasi lagi.
+- Percakapan agen yang sudah selesai dan tidak diperlukan lagi dihapus oleh orkestrator.
+- Verifikasi channel wajib memakai internet nyata di runner GitHub, bukan mock atau data contoh.
+
 ## Aturan kerja
 
 - Build dan test resmi hanya di GitHub Actions. Sandbox pengembangan biasanya tidak punya
