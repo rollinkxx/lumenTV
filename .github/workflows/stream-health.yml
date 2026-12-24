@@ -1,0 +1,145 @@
+name: Stream health
+
+# Probes every catalog stream and reports which channels actually deliver media.
+# Results are uploaded as artifacts only; nothing is committed automatically.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Every Monday at 03:17 UTC.
+    - cron: "17 3 * * 1"
+
+concurrency:
+  group: stream-health-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe shard ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Use SHA-256 Git object format
+        # This repository stores objects with SHA-256; the runner's default git init
+        # still creates SHA-1 repositories, which cannot fetch from this remote.
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Probe shard
+        run: >-
+          python3 tools/check_streams.py
+          --shard ${{ matrix.shard }}/4
+          --threads 64
+          --timeout 9
+          --output build/health-${{ matrix.shard }}.json
+
+      - name: Upload shard report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-shard-${{ matrix.shard }}
+          path: build/health-${{ matrix.shard }}.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  report:
+    name: Merge shards and summarize
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download shard reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: health-shard-*
+          merge-multiple: true
+          path: build
+
+      - name: Merge shards
+        shell: python
+        run: |
+          import glob
+          import json
+          import os
+
+          files = sorted(glob.glob("build/health-*.json"))
+          channels = []
+          params = None
+          checked_at = None
+          duration = 0.0
+          for path in files:
+              with open(path, encoding="utf-8") as handle:
+                  report = json.load(handle)
+              channels.extend(report.get("channels") or [])
+              if params is None:
+                  params = report.get("params")
+              if checked_at is None or (report.get("checkedAt") or "") < checked_at:
+                  checked_at = report.get("checkedAt")
+              duration = max(duration, float(report.get("summary", {}).get("durationSec") or 0))
+
+          channels.sort(key=lambda item: str(item.get("id")))
+          ok = sum(1 for item in channels if item.get("status") == "ok")
+          by_stage = {}
+          for item in channels:
+              if item.get("status") != "ok":
+                  stage = item.get("stage")
+                  by_stage[stage] = by_stage.get(stage, 0) + 1
+
+          merged = {
+              "checkedAt": checked_at,
+              "params": params,
+              "summary": {
+                  "total": len(channels),
+                  "ok": ok,
+                  "fail": len(channels) - ok,
+                  "durationSec": round(duration, 1),
+                  "failByStage": dict(sorted(by_stage.items())),
+                  "shards": len(files),
+              },
+              "channels": channels,
+          }
+          os.makedirs("build", exist_ok=True)
+          with open("build/health-merged.json", "w", encoding="utf-8") as handle:
+              json.dump(merged, handle, ensure_ascii=False, indent=1)
+              handle.write("\n")
+
+          print(f"shards={len(files)} total={len(channels)} ok={ok} fail={len(channels) - ok}")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as handle:
+                  handle.write("## Stream health\n\n")
+                  handle.write(f"- Shards merged: {len(files)}\n")
+                  handle.write(f"- Channels checked: {len(channels)}\n")
+                  handle.write(f"- OK: {ok}\n")
+                  handle.write(f"- Fail: {len(channels) - ok}\n")
+                  handle.write(f"- Longest shard: {duration:.0f}s\n")
+                  if by_stage:
+                      handle.write("\n| Failure stage | Channels |\n| --- | --- |\n")
+                      for stage, count in sorted(by_stage.items(), key=lambda item: -item[1]):
+                          handle.write(f"| {stage} | {count} |\n")
+
+      - name: Upload merged report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-merged
+          path: build/health-merged.json
+          if-no-files-found: warn
+          retention-days: 90
