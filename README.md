@@ -160,8 +160,8 @@ python3 tools/fetch_channels.py --extra-source mysrc=https://example.com/list.m3
 Dengan `--snapshot-dir`, unduhan disimpan dan dipakai ulang, sehingga menjalankan ulang
 script pada snapshot dan laporan health yang sama menghasilkan byte identik.
 
-Hasil saat ini: 11.724 channel, 15.610 stream, 7.581 channel terverifikasi, 31 kategori,
-183 negara.
+Hasil saat ini: 11.724 channel, 15.610 stream, 7.581 channel terverifikasi, 30 kategori,
+184 negara.
 
 | Sumber | Channel | Terverifikasi |
 | --- | --- | --- |
