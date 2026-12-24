@@ -35,8 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,7 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border as TvBorder
 import androidx.tv.material3.Card as TvCard
+import androidx.tv.material3.CardDefaults as TvCardDefaults
 import coil.compose.AsyncImage
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.data.model.CategoryInfo
@@ -65,27 +67,21 @@ fun ChannelTile(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
 ) {
-    var focused by remember { mutableStateOf(false) }
     val tileModifier = modifier
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-        .onFocusChanged { focused = it.isFocused }
-        .graphicsLayer {
-            val scale = if (focused && isTv) 1.06f else 1f
-            scaleX = scale
-            scaleY = scale
-        }
-        .then(
-            if (focused && isTv) {
-                Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(LumenColors.Gold.copy(alpha = 0.18f))
-            } else {
-                Modifier
-            },
-        )
 
     if (isTv) {
-        TvCard(onClick = onClick, modifier = tileModifier) {
+        TvCard(
+            onClick = onClick,
+            modifier = tileModifier,
+            scale = TvCardDefaults.scale(focusedScale = 1.06f),
+            border = TvCardDefaults.border(
+                focusedBorder = TvBorder(
+                    BorderStroke(2.dp, LumenColors.Gold),
+                    0.dp,
+                ),
+            ),
+        ) {
             ChannelTileContent(channel, isTv, isFavorite, hasFailed)
         }
     } else {
@@ -255,18 +251,21 @@ fun CategoryTile(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
 ) {
-    var focused by remember { mutableStateOf(false) }
     val tileModifier = modifier
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-        .onFocusChanged { focused = it.isFocused }
-        .graphicsLayer {
-            val scale = if (focused && isTv) 1.06f else 1f
-            scaleX = scale
-            scaleY = scale
-        }
     if (isTv) {
-        TvCard(onClick = onClick, modifier = tileModifier) {
-            CategoryTileContent(category, isTv, focused)
+        TvCard(
+            onClick = onClick,
+            modifier = tileModifier,
+            scale = TvCardDefaults.scale(focusedScale = 1.06f),
+            border = TvCardDefaults.border(
+                focusedBorder = TvBorder(
+                    BorderStroke(2.dp, LumenColors.Gold),
+                    0.dp,
+                ),
+            ),
+        ) {
+            CategoryTileContent(category, isTv)
         }
     } else {
         Card(
@@ -275,13 +274,13 @@ fun CategoryTile(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = LumenColors.Surface),
         ) {
-            CategoryTileContent(category, isTv, focused)
+            CategoryTileContent(category, isTv)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.CategoryTileContent(category: CategoryInfo, isTv: Boolean, focused: Boolean) {
+private fun ColumnScope.CategoryTileContent(category: CategoryInfo, isTv: Boolean) {
     val accent = categoryAccent(category.id)
     Box(
         modifier = Modifier
@@ -291,13 +290,6 @@ private fun ColumnScope.CategoryTileContent(category: CategoryInfo, isTv: Boolea
                 Brush.linearGradient(
                     colors = listOf(accent.copy(alpha = 0.32f), LumenColors.Surface),
                 ),
-            )
-            .then(
-                if (focused && isTv) {
-                    Modifier.background(accent.copy(alpha = 0.18f))
-                } else {
-                    Modifier
-                },
             )
             .padding(14.dp),
     ) {
@@ -341,18 +333,21 @@ fun CountryTile(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
 ) {
-    var focused by remember { mutableStateOf(false) }
     val tileModifier = modifier
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-        .onFocusChanged { focused = it.isFocused }
-        .graphicsLayer {
-            val scale = if (focused && isTv) 1.06f else 1f
-            scaleX = scale
-            scaleY = scale
-        }
     if (isTv) {
-        TvCard(onClick = onClick, modifier = tileModifier) {
-            CountryTileContent(country, isTv, focused)
+        TvCard(
+            onClick = onClick,
+            modifier = tileModifier,
+            scale = TvCardDefaults.scale(focusedScale = 1.06f),
+            border = TvCardDefaults.border(
+                focusedBorder = TvBorder(
+                    BorderStroke(2.dp, LumenColors.Gold),
+                    0.dp,
+                ),
+            ),
+        ) {
+            CountryTileContent(country, isTv)
         }
     } else {
         Card(
@@ -361,23 +356,16 @@ fun CountryTile(
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = LumenColors.Surface),
         ) {
-            CountryTileContent(country, isTv, focused)
+            CountryTileContent(country, isTv)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.CountryTileContent(country: CountryInfo, isTv: Boolean, focused: Boolean) {
+private fun ColumnScope.CountryTileContent(country: CountryInfo, isTv: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (focused && isTv) {
-                    Modifier.background(LumenColors.Gold.copy(alpha = 0.16f))
-                } else {
-                    Modifier
-                },
-            )
             .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

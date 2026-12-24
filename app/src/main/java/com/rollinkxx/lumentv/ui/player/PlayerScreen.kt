@@ -219,10 +219,11 @@ fun PlayerScreen(
                         ) {
                             Text(
                                 text = stringResource(
-                                    if (state.isFavorite) {
-                                        R.string.favorite_remove
-                                    } else {
-                                        R.string.favorite_add
+                                    when {
+                                        isTv && state.isFavorite -> R.string.favorite_remove
+                                        isTv -> R.string.favorite_add
+                                        state.isFavorite -> R.string.player_unfavorite_short
+                                        else -> R.string.player_favorite_short
                                     },
                                 ),
                                 maxLines = 1,
