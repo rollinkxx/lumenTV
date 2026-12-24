@@ -20,6 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
+      - name: Use SHA-256 Git object format
+        # This repository stores objects with SHA-256; the runner's default git init
+        # still creates SHA-1 repositories, which cannot fetch from this remote.
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
