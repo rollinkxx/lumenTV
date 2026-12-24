@@ -24,6 +24,13 @@ Peta direktori:
 | `.github/workflows/emulator.yml` | instrumented test di dua AVD |
 | `.github/scripts/run-instrumented-tests.sh` | skrip di dalam emulator runner |
 
+## Cara kerja dengan orkestrator
+
+Pemilik repo meminta pekerjaan implementasi dikerjakan oleh percakapan agen terpisah, bukan
+oleh agen orkestrator. Pembagiannya: orkestrator menulis instruksi, meninjau hasil, me-merge PR
+yang lulus gate, dan menerbitkan rilis; agen implementer mengerjakan kode, menjalankan CI, dan
+melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository secret.
+
 ## Aturan kerja
 
 - Build dan test resmi hanya di GitHub Actions. Sandbox pengembangan biasanya tidak punya
