@@ -88,9 +88,17 @@ class PlayerActivity : ComponentActivity() {
     /** Shrinks the player into the system picture-in-picture window. */
     fun enterMinimized() {
         if (!canMinimize || !viewModel.hasActivePlayback()) return
-        // Mark the transition before the system callback so an onStop that arrives
-        // first does not release the player.
+        // Hide the overlay for one frame before the PiP snapshot is taken, otherwise
+        // the PiP window keeps showing stale controls (recomposition stops in PiP).
         pictureInPicture.value = true
+        window.decorView.postDelayed({ enterMinimizedNow() }, PIP_ENTER_DELAY_MS)
+    }
+
+    private fun enterMinimizedNow() {
+        if (!canMinimize) {
+            pictureInPicture.value = false
+            return
+        }
         val entered: Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             enterPictureInPictureMode(pictureInPictureParams())
         } else {
@@ -98,7 +106,10 @@ class PlayerActivity : ComponentActivity() {
             enterPictureInPictureMode()
             true
         }
-        if (!entered) pictureInPicture.value = false
+        if (!entered) {
+            pictureInPicture.value = false
+            if (!isInPictureInPictureMode) viewModel.onHostStop()
+        }
     }
 
     private fun refreshPictureInPictureParams() {
@@ -119,9 +130,21 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Auto-enter covers Home from API 31; older releases need this hint.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && canMinimize) {
-            enterMinimized()
+        if (!canMinimize || !viewModel.hasActivePlayback()) return
+        // Hide the overlay before Home pauses the activity so it is already gone
+        // from the PiP snapshot.
+        pictureInPicture.value = true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            window.decorView.postDelayed({ enterMinimizedNow() }, PIP_ENTER_DELAY_MS)
+        } else {
+            // Auto-enter handles Home from API 31. If the system did not enter PiP,
+            // restore the overlay and stop playback like a normal background app.
+            window.decorView.postDelayed({
+                if (!isInPictureInPictureMode) {
+                    pictureInPicture.value = false
+                    viewModel.onHostStop()
+                }
+            }, PIP_AUTO_ENTER_CHECK_MS)
         }
     }
 
@@ -136,6 +159,8 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_STREAM_URL = "extra_stream_url"
         const val EXTRA_TITLE = "extra_title"
         private val PIP_ASPECT_RATIO = Rational(16, 9)
+        private const val PIP_ENTER_DELAY_MS = 100L
+        private const val PIP_AUTO_ENTER_CHECK_MS = 1_200L
 
         fun intent(context: Context, channel: Channel): Intent =
             Intent(context, PlayerActivity::class.java)
