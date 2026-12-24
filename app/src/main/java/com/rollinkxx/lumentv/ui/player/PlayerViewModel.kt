@@ -1,0 +1,267 @@
+package com.rollinkxx.lumentv.ui.player
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.ui.PlayerView
+import com.rollinkxx.lumentv.AppContainer
+import com.rollinkxx.lumentv.data.StreamPlaylist
+import com.rollinkxx.lumentv.data.model.Channel
+import com.rollinkxx.lumentv.data.model.StreamSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface PlayerFailure {
+    data object NoStream : PlayerFailure
+    data object AllStreamsFailed : PlayerFailure
+}
+
+data class PlayerUiState(
+    val isLoading: Boolean = true,
+    val title: String = "",
+    val channel: Channel? = null,
+    val streams: List<StreamSource> = emptyList(),
+    val currentStreamIndex: Int = 0,
+    val isBuffering: Boolean = true,
+    val isPlaying: Boolean = false,
+    val isReady: Boolean = false,
+    val isFavorite: Boolean = false,
+    val failure: PlayerFailure? = null,
+)
+
+class PlayerViewModel(
+    private val container: AppContainer,
+    private val channelId: String?,
+    private val directUrl: String?,
+    private val directTitle: String?,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(PlayerUiState())
+    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private var player: ExoPlayer? = null
+    private var playerView: PlayerView? = null
+    private var bufferingWatchdog: Job? = null
+
+    init {
+        viewModelScope.launch {
+            container.library.favorites.collect { favorites ->
+                val channelId = _state.value.channel?.id
+                _state.update { it.copy(isFavorite = channelId != null && channelId in favorites) }
+            }
+        }
+    }
+
+    fun toggleFavorite() {
+        _state.value.channel?.id?.let { container.library.toggleFavorite(it) }
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val buffering = playbackState == Player.STATE_BUFFERING
+            val ready = playbackState == Player.STATE_READY
+            _state.update { it.copy(isBuffering = buffering, isReady = ready) }
+            if (ready) {
+                cancelWatchdog()
+                _state.update { it.copy(failure = null) }
+                _state.value.channel?.let { channel ->
+                    container.library.addHistory(channel.id)
+                    container.library.clearFailed(channel.id)
+                }
+            } else if (buffering) {
+                startWatchdog()
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            handleStreamFailure()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update { it.copy(isPlaying = isPlaying) }
+        }
+    }
+
+    fun bindPlayerView(view: PlayerView) {
+        playerView = view
+        if (view.player !== player) {
+            view.player = player
+        }
+    }
+
+    fun onHostStart() {
+        if (player != null) return
+        val current = _state.value
+        when {
+            current.streams.isNotEmpty() -> {
+                val index = current.currentStreamIndex.coerceIn(0, current.streams.lastIndex)
+                _state.update { it.copy(failure = null, isBuffering = true, isReady = false) }
+                startPlayer(current.streams[index])
+            }
+
+            current.failure == null -> resolveAndStart()
+        }
+    }
+
+    fun onHostStop() {
+        cancelWatchdog()
+        playerView?.player = null
+        player?.release()
+        player = null
+        _state.update { it.copy(isBuffering = false, isPlaying = false, isReady = false) }
+    }
+
+    fun retry() {
+        val current = _state.value
+        if (current.streams.isEmpty()) {
+            _state.update { it.copy(failure = null) }
+            resolveAndStart()
+        } else {
+            _state.update {
+                it.copy(currentStreamIndex = 0, failure = null, isBuffering = true, isReady = false)
+            }
+            startPlayer(current.streams[0])
+        }
+    }
+
+    fun selectStream(index: Int) {
+        val current = _state.value
+        if (index !in current.streams.indices) return
+        _state.update {
+            it.copy(
+                currentStreamIndex = index,
+                failure = null,
+                isBuffering = true,
+                isReady = false,
+            )
+        }
+        startPlayer(current.streams[index])
+    }
+
+    override fun onCleared() {
+        onHostStop()
+        super.onCleared()
+    }
+
+    private fun resolveAndStart() {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, failure = null) }
+            val channel = channelId?.let { id ->
+                runCatching { container.channelRepository.channel(id) }.getOrNull()
+            }
+            val streams: List<StreamSource> = when {
+                channel != null && channel.streams.isNotEmpty() -> channel.streams
+                directUrl != null -> listOf(StreamSource(url = directUrl))
+                else -> emptyList()
+            }
+            if (streams.isEmpty()) {
+                _state.update {
+                    it.copy(isLoading = false, isBuffering = false, failure = PlayerFailure.NoStream)
+                }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    channel = channel,
+                    streams = streams,
+                    title = channel?.name ?: directTitle.orEmpty(),
+                    currentStreamIndex = 0,
+                    isFavorite = channel?.id?.let { container.library.favorites.value.contains(it) } ?: false,
+                    failure = null,
+                )
+            }
+            startPlayer(streams[0])
+        }
+    }
+
+    private fun startPlayer(stream: StreamSource) {
+        val currentPlayer = player ?: ExoPlayer.Builder(container.appContext).build().also { built ->
+            built.addListener(listener)
+            playerView?.player = built
+            player = built
+        }
+        _state.update { it.copy(isBuffering = true, isReady = false) }
+        currentPlayer.stop()
+        currentPlayer.setMediaSource(buildMediaSource(stream))
+        currentPlayer.prepare()
+        currentPlayer.playWhenReady = true
+    }
+
+    private fun buildMediaSource(stream: StreamSource): MediaSource {
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(stream.userAgent ?: DEFAULT_USER_AGENT)
+            .setConnectTimeoutMs(HTTP_TIMEOUT_MS)
+            .setReadTimeoutMs(HTTP_TIMEOUT_MS)
+            .setAllowCrossProtocolRedirects(true)
+        val referrer = stream.referrer
+        if (!referrer.isNullOrBlank()) {
+            httpDataSourceFactory.setDefaultRequestProperties(mapOf("Referer" to referrer))
+        }
+        val dataSourceFactory = DefaultDataSource.Factory(container.appContext, httpDataSourceFactory)
+        return DefaultMediaSourceFactory(dataSourceFactory)
+            .createMediaSource(MediaItem.fromUri(stream.url))
+    }
+
+    private fun handleStreamFailure() {
+        if (_state.value.failure != null) return
+        cancelWatchdog()
+        val current = _state.value
+        val next = StreamPlaylist.nextIndex(current.currentStreamIndex, current.streams.size)
+        if (next != null) {
+            _state.update {
+                it.copy(
+                    currentStreamIndex = next,
+                    isBuffering = true,
+                    isReady = false,
+                    failure = null,
+                )
+            }
+            startPlayer(current.streams[next])
+        } else {
+            current.channel?.id?.let { container.library.markFailed(it) }
+            _state.update {
+                it.copy(
+                    isBuffering = false,
+                    isPlaying = false,
+                    isReady = false,
+                    failure = PlayerFailure.AllStreamsFailed,
+                )
+            }
+        }
+    }
+
+    private fun startWatchdog() {
+        if (bufferingWatchdog?.isActive == true) return
+        bufferingWatchdog = viewModelScope.launch {
+            delay(BUFFER_TIMEOUT_MS)
+            val current = _state.value
+            if (current.isBuffering && !current.isReady && current.failure == null) {
+                handleStreamFailure()
+            }
+        }
+    }
+
+    private fun cancelWatchdog() {
+        bufferingWatchdog?.cancel()
+        bufferingWatchdog = null
+    }
+
+    private companion object {
+        const val DEFAULT_USER_AGENT = "LumenTV/1.0 (Android)"
+        const val HTTP_TIMEOUT_MS = 15_000
+        const val BUFFER_TIMEOUT_MS = 25_000L
+    }
+}
