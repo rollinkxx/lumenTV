@@ -117,11 +117,9 @@ class PlayerControlsTest {
             }
             assertEquals("channel berubah saat masuk PiP", channelIdBefore, channelIdInPip)
             assertTrue("playback berhenti saat masuk PiP", playbackAliveInPip)
-            var overlayHidden = false
-            scenario.onActivity { activity ->
-                overlayHidden = activity.isOverlayHiddenForPictureInPicture
-            }
-            assertTrue("overlay kontrol masih tampil saat PiP", overlayHidden)
+            assertTrue("overlay kontrol masih tampil saat PiP", awaitOverlayHidden(scenario))
+            // Let the PiP transition animation finish before grabbing evidence.
+            Thread.sleep(PIP_SETTLE_MS)
             captureScreenshot("08-player-minimized")
 
             // Expand path: the activity reports leaving PiP, controls come back and
@@ -183,11 +181,11 @@ class PlayerControlsTest {
                     (state.isPlaying || state.isReady || state.isBuffering)
             }
             assertTrue("playback berhenti saat auto-enter PiP", playbackAlive)
-            var overlayHidden = false
-            scenario.onActivity { activity ->
-                overlayHidden = activity.isOverlayHiddenForPictureInPicture
-            }
-            assertTrue("overlay kontrol masih tampil saat auto-enter PiP", overlayHidden)
+            assertTrue(
+                "overlay kontrol masih tampil saat auto-enter PiP",
+                awaitOverlayHidden(scenario),
+            )
+            Thread.sleep(PIP_SETTLE_MS)
             captureScreenshot("10-auto-pip")
         }
     }
@@ -271,11 +269,28 @@ class PlayerControlsTest {
         assertTrue("orientasi tidak berubah ke $expected", false)
     }
 
+    private fun awaitOverlayHidden(
+        scenario: ActivityScenario<PlayerActivity>,
+        timeoutMs: Long = 5_000L,
+    ): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            var hidden = false
+            scenario.onActivity { activity ->
+                hidden = activity.isOverlayHiddenForPictureInPicture
+            }
+            if (hidden) return true
+            Thread.sleep(100)
+        }
+        return false
+    }
+
     private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
 
     private companion object {
         val SAMPLE_FILES = listOf("sample.m3u8", "sample0.ts", "sample1.ts")
         const val ORIENTATION_TIMEOUT_MS = 20_000L
         const val PIP_TIMEOUT_MS = 15_000L
+        const val PIP_SETTLE_MS = 2_000L
     }
 }
