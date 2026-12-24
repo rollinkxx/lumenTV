@@ -49,8 +49,17 @@ dijalankan di GitHub Actions karena sandbox pengembangan tidak menyediakan JDK/A
 ./gradlew lintDebug
 ```
 
-Release build sengaja tidak memakai signing config. Untuk memasang build release, tanda
-tangani sendiri APK-nya, atau pakai APK debug.
+`assembleRelease` menandatangani APK hanya jika variabel lingkungan keystore tersedia:
+
+| Variabel | Isi |
+| --- | --- |
+| `KEYSTORE_PATH` | path absolut ke file keystore (PKCS12) |
+| `KEYSTORE_PASSWORD` | password keystore |
+| `KEY_ALIAS` | alias kunci, `lumentv` |
+| `KEY_PASSWORD` | password kunci |
+
+Tanpa keempat variabel itu, build release tetap berhasil dan menghasilkan
+`app-release-unsigned.apk`.
 
 ## Regenerasi data channel
 
@@ -96,8 +105,10 @@ izinkan pemasangan dari sumber tidak dikenal.
 ## CI
 
 - `.github/workflows/ci.yml`: JDK 21 temurin, cache Gradle, `assembleDebug`,
-  `assembleRelease` (unsigned), `testDebugUnitTest`, `lintDebug`. Mengunggah APK debug,
-  APK release-unsigned, laporan test, dan laporan lint.
+  `assembleRelease`, `testDebugUnitTest`, `lintDebug`. Bila repository secret
+  `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, dan `KEY_PASSWORD` tersedia, keystore
+  di-decode ke `$RUNNER_TEMP` lalu APK release ditandatangani di runner. Mengunggah APK debug,
+  APK release (bertanda tangan bila secret ada), laporan test, dan laporan lint.
 - `.github/workflows/emulator.yml`: dua AVD dengan `reactivecircus/android-emulator-runner@v2`,
   yaitu Android TV `x86_64` dan HP `google_apis` API 34 `x86_64`. Menjalankan
   `connectedDebugAndroidTest`, mengambil screenshot dan logcat (termasuk saat gagal), lalu
@@ -135,4 +146,5 @@ aplikasi tetap `targetSdk 35`. AVD HP tetap API 34 `google_apis` `x86_64` sesuai
 - Nama negara memakai nama iptv-org (Inggris) kecuali negara dengan katalog besar yang sudah
   dipetakan ke Bahasa Indonesia; nama kategori sudah dipetakan.
 - Favorit dan riwayat hilang jika data aplikasi dibersihkan; belum ada sinkronisasi cloud.
-- Build release di CI tidak ditandatangani dan belum diuji sideload di perangkat fisik.
+- APK release ditandatangani dengan kunci LumenTV (SHA-256 `1A:D2:33:12:25:8D:88:7B:19:94:CB:FA:ED:CB:7E:C4:57:84:9B:A2:7C:C9:A2:8A:13:34:FB:67:78:B3:4C:96`); kunci ini harus dipakai untuk semua update agar bisa menimpa instalasi lama.
+- Belum diuji sideload di perangkat fisik; verifikasi hanya di emulator.
