@@ -79,9 +79,11 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
 - PiP: `PlayerActivity` memakai `supportsPictureInPicture`, rasio 16:9, source rect hint
   dari `PlayerViewModel.videoSourceRectHint()`, `setAutoEnterEnabled(true)` di API 31+, dan
   `onUserLeaveHint` untuk API 24-30. Tombol Perkecil hanya muncul bila perangkat punya
-  `FEATURE_PICTURE_IN_PICTURE` dan bukan TV. Saat PiP, overlay disembunyikan dan player
-  tidak dilepas; ON_STOP ditunda 500 ms lalu dibatalkan bila PiP aktif, karena callback PiP
-  bisa datang setelah onStop. `onDestroy` melepas player.
+  `FEATURE_PICTURE_IN_PICTURE` dan bukan TV. Video (`PlayerView`) berada di `FrameLayout`
+  activity, di luar Compose, sehingga overlay kontrol bisa disembunyikan dengan
+  `View.INVISIBLE` walau recomposition Compose berhenti saat PiP. Overlay disembunyikan
+  sebelum masuk PiP; lifecycle start/stop pindah ke activity, stop ditunda 600 ms dan
+  dibatalkan bila PiP aktif, lalu `onDestroy` melepas player.
 - Screenshot dan laporan test ditulis lewat MediaStore ke `/sdcard/Download/lumentv` lalu
   di-pull ke artifact, sehingga bertahan setelah `connectedAndroidTest` meng-uninstall app.
   `UiAutomation.executeShellCommand` untuk menulis ke `/sdcard/Download` terbukti tidak
