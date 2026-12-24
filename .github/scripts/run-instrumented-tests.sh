@@ -10,6 +10,11 @@ mkdir -p artifacts
 # Log whether the emulator guest can reach the internet before the tests run.
 adb shell ping -c 2 -W 2 8.8.8.8 > "artifacts/connectivity-${device_name}.log" 2>&1 || true
 adb shell pm list features > "artifacts/features-${device_name}.log" 2>&1 || true
+# Suppress the immersive-mode cling and animations so screenshots are clean.
+adb shell settings put secure immersive_mode_confirmations confirmed || true
+adb shell settings put global window_animation_scale 0 || true
+adb shell settings put global transition_animation_scale 0 || true
+adb shell settings put global animator_duration_scale 0 || true
 
 ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || exit_code=$?
 

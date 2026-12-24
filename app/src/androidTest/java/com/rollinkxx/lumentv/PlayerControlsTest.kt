@@ -245,6 +245,7 @@ class PlayerControlsTest {
                         System.identityHashCode(activity),
                     )
                 }
+                Thread.sleep(1_500)
                 captureScreenshot("04-player-landscape")
             }
             composeRule.onNodeWithTag(TestTags.PLAYER_SURFACE).assertExists()
