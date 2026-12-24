@@ -91,7 +91,9 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
 - Screenshot dan laporan test ditulis lewat MediaStore ke `/sdcard/Download/lumentv` lalu
   di-pull ke artifact, sehingga bertahan setelah `connectedAndroidTest` meng-uninstall app.
   `UiAutomation.executeShellCommand` untuk menulis ke `/sdcard/Download` terbukti tidak
-  menghasilkan file di runner (direktori tidak ada saat pull).
+  menghasilkan file di runner (direktori tidak ada saat pull). Screenshot mencakup potret,
+  landscape (`04-player-landscape`), PiP tombol (`08`), expand (`09`), dan PiP via Home
+  (`10`). Skrip runner juga mencatat `pm list features` tiap AVD ke artifact.
 - `RealStreamPlaybackTest` memutar 8 channel `health=ok` dengan latensi terendah memakai
   jaringan emulator dan menulis `/sdcard/Download/lumentv/real-stream.json`; lulus bila
   minimal satu channel benar-benar siap. Ini satu-satunya test yang menyentuh internet.

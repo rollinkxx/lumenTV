@@ -234,6 +234,18 @@ class PlayerControlsTest {
                     )
                 }
                 captureScreenshot("06-player-portrait")
+                scenario.onActivity { activity ->
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                }
+                waitForOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE)
+                scenario.onActivity { activity ->
+                    assertEquals(
+                        "activity dibuat ulang saat rotasi landscape",
+                        identityBefore,
+                        System.identityHashCode(activity),
+                    )
+                }
+                captureScreenshot("04-player-landscape")
             }
             composeRule.onNodeWithTag(TestTags.PLAYER_SURFACE).assertExists()
         }

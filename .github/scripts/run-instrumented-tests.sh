@@ -9,6 +9,7 @@ exit_code=0
 mkdir -p artifacts
 # Log whether the emulator guest can reach the internet before the tests run.
 adb shell ping -c 2 -W 2 8.8.8.8 > "artifacts/connectivity-${device_name}.log" 2>&1 || true
+adb shell pm list features > "artifacts/features-${device_name}.log" 2>&1 || true
 
 ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || exit_code=$?
 
