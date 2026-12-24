@@ -82,8 +82,10 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
   `FEATURE_PICTURE_IN_PICTURE` dan bukan TV. Saat PiP, overlay disembunyikan dan player
   tidak dilepas; ON_STOP ditunda 500 ms lalu dibatalkan bila PiP aktif, karena callback PiP
   bisa datang setelah onStop. `onDestroy` melepas player.
-- Screenshot test sekarang ditulis dengan `screencap` ke `/sdcard/Download/lumentv` lalu
+- Screenshot dan laporan test ditulis lewat MediaStore ke `/sdcard/Download/lumentv` lalu
   di-pull ke artifact, sehingga bertahan setelah `connectedAndroidTest` meng-uninstall app.
+  `UiAutomation.executeShellCommand` untuk menulis ke `/sdcard/Download` terbukti tidak
+  menghasilkan file di runner (direktori tidak ada saat pull).
 - `RealStreamPlaybackTest` memutar 8 channel `health=ok` dengan latensi terendah memakai
   jaringan emulator dan menulis `/sdcard/Download/lumentv/real-stream.json`; lulus bila
   minimal satu channel benar-benar siap. Ini satu-satunya test yang menyentuh internet.

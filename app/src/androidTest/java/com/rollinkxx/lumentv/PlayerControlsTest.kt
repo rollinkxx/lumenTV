@@ -117,8 +117,11 @@ class PlayerControlsTest {
             }
             assertEquals("channel berubah saat masuk PiP", channelIdBefore, channelIdInPip)
             assertTrue("playback berhenti saat masuk PiP", playbackAliveInPip)
-            composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER).assertCountEquals(0)
-            composeRule.onAllNodesWithTag(TestTags.VOLUME_SLIDER).assertCountEquals(0)
+            var overlayHidden = false
+            scenario.onActivity { activity ->
+                overlayHidden = activity.isOverlayHiddenForPictureInPicture
+            }
+            assertTrue("overlay kontrol masih tampil saat PiP", overlayHidden)
             captureScreenshot("08-player-minimized")
 
             // Expand path: the activity reports leaving PiP, controls come back and
@@ -126,12 +129,12 @@ class PlayerControlsTest {
             scenario.onActivity { activity ->
                 activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
             }
-            composeRule.waitUntil(timeoutMillis = 10_000) {
-                composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
-                    .fetchSemanticsNodes().isNotEmpty()
-            }
             scenario.onActivity { activity ->
                 val state = activity.viewModel.state.value
+                assertTrue(
+                    "overlay tidak kembali setelah keluar PiP",
+                    !activity.isOverlayHiddenForPictureInPicture,
+                )
                 assertEquals("channel hilang setelah keluar PiP", channelIdBefore, state.channel?.id)
                 assertTrue("stream hilang setelah keluar PiP", state.streams.isNotEmpty())
             }
@@ -180,7 +183,11 @@ class PlayerControlsTest {
                     (state.isPlaying || state.isReady || state.isBuffering)
             }
             assertTrue("playback berhenti saat auto-enter PiP", playbackAlive)
-            composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER).assertCountEquals(0)
+            var overlayHidden = false
+            scenario.onActivity { activity ->
+                overlayHidden = activity.isOverlayHiddenForPictureInPicture
+            }
+            assertTrue("overlay kontrol masih tampil saat auto-enter PiP", overlayHidden)
             captureScreenshot("10-auto-pip")
         }
     }

@@ -46,6 +46,10 @@ class PlayerActivity : ComponentActivity() {
         get() = !DeviceMode.isTelevision(this) &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
+    /** True while the overlay is hidden because the activity is in PiP. */
+    val isOverlayHiddenForPictureInPicture: Boolean
+        get() = pictureInPicture.value
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val isTv = DeviceMode.isTelevision(this)

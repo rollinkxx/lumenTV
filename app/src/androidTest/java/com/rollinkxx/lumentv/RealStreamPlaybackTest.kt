@@ -3,7 +3,6 @@ package com.rollinkxx.lumentv
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,7 +10,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.rollinkxx.lumentv.data.model.CatalogFile
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.player.PlayerFailure
-import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,7 +38,7 @@ class RealStreamPlaybackTest {
 
         val results = candidates.map { channel -> play(channel, context) }
         val report = buildReport(context, results)
-        writeReport(instrumentation, report)
+        writeReport(report)
 
         val played = results.count { it.ready }
         Log.i(TAG, "real-stream summary device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} " +
@@ -125,18 +123,10 @@ class RealStreamPlaybackTest {
         }
     }
 
-    private fun writeReport(instrumentation: android.app.Instrumentation, report: String) {
-        val context = instrumentation.targetContext
-        runCatching {
-            val directory = File(context.getExternalFilesDir(null), "evidence")
-            directory.mkdirs()
-            File(directory, "real-stream.json").writeText(report)
-        }
-        runCatching {
-            val encoded = Base64.encodeToString(report.toByteArray(), Base64.NO_WRAP)
-            val command = "sh -c 'mkdir -p $SHARED_DIR && echo $encoded | base64 -d > $SHARED_DIR/real-stream.json'"
-            instrumentation.uiAutomation.executeShellCommand(command).close()
-        }
+    private fun writeReport(report: String) {
+        EvidenceStore.writeText("real-stream.json", report)
+        // Also log a single line so the report survives even if MediaStore fails.
+        Log.i(TAG, "REALSTREAM_JSON ${report.replace("\n", " ")}")
     }
 
     private fun escape(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -158,6 +148,5 @@ class RealStreamPlaybackTest {
         const val MAX_CHANNELS = 8
         const val PLAY_TIMEOUT_MS = 35_000L
         const val POLL_INTERVAL_MS = 250L
-        const val SHARED_DIR = "/sdcard/Download/lumentv"
     }
 }
