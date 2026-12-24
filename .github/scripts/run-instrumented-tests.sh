@@ -6,10 +6,19 @@ set -uo pipefail
 device_name="${1:?device name is required}"
 exit_code=0
 
+mkdir -p artifacts
+# Log whether the emulator guest can reach the internet before the tests run.
+adb shell ping -c 2 -W 2 8.8.8.8 > "artifacts/connectivity-${device_name}.log" 2>&1 || true
+
 ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || exit_code=$?
 
-mkdir -p artifacts
 adb logcat -d -v threadtime > "artifacts/logcat-${device_name}.log" || true
+
+# Tests write screenshots and the real-stream report to /sdcard/Download/lumentv,
+# which survives the uninstall connectedAndroidTest performs.
+adb pull /sdcard/Download/lumentv "artifacts/evidence-${device_name}" || true
+adb shell cat /sdcard/Download/lumentv/real-stream.json \
+    > "artifacts/real-stream-${device_name}.json" 2>/dev/null || true
 
 # connectedAndroidTest uninstalls the app when it finishes, so reinstall before
 # taking the launch screenshot that proves the app runs on this AVD.
@@ -18,7 +27,5 @@ adb shell am start -W -n com.rollinkxx.lumentv/.MainActivity || true
 sleep 15
 adb exec-out screencap -p > "artifacts/screenshot-${device_name}-launch.png" || true
 adb logcat -d -v threadtime > "artifacts/logcat-${device_name}-after-launch.log" || true
-adb pull /sdcard/Android/data/com.rollinkxx.lumentv/files/screenshots \
-    "artifacts/test-screenshots-${device_name}" || true
 
 exit "$exit_code"

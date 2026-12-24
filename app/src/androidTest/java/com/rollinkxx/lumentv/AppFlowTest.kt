@@ -1,7 +1,6 @@
 package com.rollinkxx.lumentv
 
 import android.app.Activity
-import android.graphics.Bitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -16,8 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.FileOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class AppFlowTest {
@@ -94,15 +91,5 @@ class AppFlowTest {
         return activity
     }
 
-    private fun captureScreenshot(name: String) {
-        runCatching {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val bitmap: Bitmap = instrumentation.uiAutomation.takeScreenshot()
-            val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "screenshots")
-            directory.mkdirs()
-            FileOutputStream(File(directory, "$name.png")).use { output ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 90, output)
-            }
-        }
-    }
+    private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
 }

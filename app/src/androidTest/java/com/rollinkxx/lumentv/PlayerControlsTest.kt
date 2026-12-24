@@ -2,14 +2,15 @@ package com.rollinkxx.lumentv
 
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,7 +18,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.rollinkxx.lumentv.core.DeviceMode
 import com.rollinkxx.lumentv.core.TestTags
 import java.io.File
-import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +49,93 @@ class PlayerControlsTest {
             }
             composeRule.onAllNodesWithTag(TestTags.VOLUME_SLIDER).assertCountEquals(0)
             assertNotEquals(Lifecycle.State.DESTROYED, scenario.state)
+        }
+    }
+
+    @Test
+    fun minimizeEntersPictureInPictureWhenSupported() {
+        launchPlayer().use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 20_000) {
+                composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
+                    .fetchSemanticsNodes().isNotEmpty() ||
+                    composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
+                        .fetchSemanticsNodes().isEmpty()
+            }
+            var supportsPip = false
+            scenario.onActivity { activity ->
+                supportsPip = activity.packageManager
+                    .hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+            }
+            if (!supportsPip) {
+                composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON).assertCountEquals(0)
+                return@use
+            }
+            if (composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
+                    .fetchSemanticsNodes().isEmpty()
+            ) {
+                // Controls already auto-hid; tap the surface to bring them back.
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                    "input tap 540 1200",
+                ).close()
+                composeRule.waitUntil(timeoutMillis = 10_000) {
+                    composeRule.onAllNodesWithTag(TestTags.MINIMIZE_BUTTON)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            var channelIdBefore: String? = null
+            scenario.onActivity { activity ->
+                channelIdBefore = activity.viewModel.state.value.channel?.id
+            }
+            var hasStreams = false
+            val stateDeadline = SystemClock.elapsedRealtime() + 15_000
+            while (SystemClock.elapsedRealtime() < stateDeadline) {
+                scenario.onActivity { activity ->
+                    hasStreams = activity.viewModel.state.value.streams.isNotEmpty()
+                }
+                if (hasStreams) break
+                Thread.sleep(200)
+            }
+            assertTrue("player belum menyiapkan stream lokal", hasStreams)
+            composeRule.onNodeWithTag(TestTags.MINIMIZE_BUTTON).performClick()
+
+            var inPip = false
+            val deadline = SystemClock.elapsedRealtime() + PIP_TIMEOUT_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity { activity -> inPip = activity.isInPictureInPictureMode }
+                if (inPip) break
+                Thread.sleep(200)
+            }
+            assertTrue("activity tidak masuk picture-in-picture", inPip)
+
+            var channelIdInPip: String? = null
+            var playbackAliveInPip = false
+            scenario.onActivity { activity ->
+                val state = activity.viewModel.state.value
+                channelIdInPip = state.channel?.id
+                playbackAliveInPip = state.streams.isNotEmpty() &&
+                    (state.isPlaying || state.isReady || state.isBuffering)
+            }
+            assertEquals("channel berubah saat masuk PiP", channelIdBefore, channelIdInPip)
+            assertTrue("playback berhenti saat masuk PiP", playbackAliveInPip)
+            composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER).assertCountEquals(0)
+            composeRule.onAllNodesWithTag(TestTags.VOLUME_SLIDER).assertCountEquals(0)
+            captureScreenshot("08-player-minimized")
+
+            // Expand path: the activity reports leaving PiP, controls come back and
+            // the same channel/playback state is still there.
+            scenario.onActivity { activity ->
+                activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
+            }
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            scenario.onActivity { activity ->
+                val state = activity.viewModel.state.value
+                assertEquals("channel hilang setelah keluar PiP", channelIdBefore, state.channel?.id)
+                assertTrue("stream hilang setelah keluar PiP", state.streams.isNotEmpty())
+            }
+            captureScreenshot("09-player-expanded")
         }
     }
 
@@ -131,23 +218,11 @@ class PlayerControlsTest {
         assertTrue("orientasi tidak berubah ke $expected", false)
     }
 
-    private fun captureScreenshot(name: String) {
-        runCatching {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val bitmap: Bitmap = instrumentation.uiAutomation.takeScreenshot()
-            val directory = File(
-                instrumentation.targetContext.getExternalFilesDir(null),
-                "screenshots",
-            )
-            directory.mkdirs()
-            FileOutputStream(File(directory, "$name.png")).use { output ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 90, output)
-            }
-        }
-    }
+    private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
 
     private companion object {
         val SAMPLE_FILES = listOf("sample.m3u8", "sample0.ts", "sample1.ts")
         const val ORIENTATION_TIMEOUT_MS = 20_000L
+        const val PIP_TIMEOUT_MS = 15_000L
     }
 }

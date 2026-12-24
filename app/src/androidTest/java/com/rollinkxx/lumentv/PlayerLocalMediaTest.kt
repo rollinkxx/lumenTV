@@ -1,7 +1,6 @@
 package com.rollinkxx.lumentv
 
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
@@ -11,7 +10,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.FileOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class PlayerLocalMediaTest {
@@ -75,20 +73,7 @@ class PlayerLocalMediaTest {
         throw AssertionError("PlayerActivity tidak selesai setelah tombol kembali")
     }
 
-    private fun captureScreenshot(name: String) {
-        runCatching {
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val bitmap: Bitmap = instrumentation.uiAutomation.takeScreenshot()
-            val directory = File(
-                instrumentation.targetContext.getExternalFilesDir(null),
-                "screenshots",
-            )
-            directory.mkdirs()
-            FileOutputStream(File(directory, "$name.png")).use { output ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 90, output)
-            }
-        }
-    }
+    private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
 
     private companion object {
         val SAMPLE_FILES = listOf("sample.m3u8", "sample0.ts", "sample1.ts")

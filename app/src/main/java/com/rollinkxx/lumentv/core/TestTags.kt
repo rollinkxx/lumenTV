@@ -16,6 +16,7 @@ object TestTags {
     const val PLAYER_CONTROLS = "player_controls"
     const val BRIGHTNESS_SLIDER = "brightness_slider"
     const val VOLUME_SLIDER = "volume_slider"
+    const val MINIMIZE_BUTTON = "minimize_button"
     const val FILTER_VERIFIED = "filter_verified"
     const val FILTER_ALL = "filter_all"
     const val HOME_HERO = "home_hero"

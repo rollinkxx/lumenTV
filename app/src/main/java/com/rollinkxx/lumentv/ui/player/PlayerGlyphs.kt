@@ -35,6 +35,25 @@ fun BrightnessGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun MinimizeGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.09f
+        val big = size.minDimension
+        drawRect(
+            color = tint,
+            topLeft = Offset(big * 0.08f, big * 0.16f),
+            size = Size(big * 0.84f, big * 0.68f),
+            style = Stroke(width = stroke),
+        )
+        drawRect(
+            color = tint,
+            topLeft = Offset(big * 0.50f, big * 0.50f),
+            size = Size(big * 0.42f, big * 0.34f),
+        )
+    }
+}
+
+@Composable
 fun VolumeGlyph(level: Float, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val width = size.width

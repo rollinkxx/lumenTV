@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,11 +75,18 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(
     viewModel: PlayerViewModel,
     isTv: Boolean,
+    isInPictureInPicture: Boolean = false,
+    onMinimize: (() -> Unit)? = null,
+    onReadyForPictureInPicture: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onHostStart() }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onHostStop() }
+    val inPictureInPicture by rememberUpdatedState(isInPictureInPicture)
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // Keep the player alive while the activity is only paused into PiP.
+        if (!inPictureInPicture) viewModel.onHostStop()
+    }
 
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -133,6 +141,17 @@ fun PlayerScreen(
         if (state.failure != null) controlsVisible = true
     }
 
+    LaunchedEffect(state.isReady) {
+        if (state.isReady) onReadyForPictureInPicture?.invoke()
+    }
+
+    LaunchedEffect(isInPictureInPicture) {
+        if (!isInPictureInPicture) {
+            controlsVisible = true
+            keepControlsAlive()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -166,18 +185,19 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize().testTag(TestTags.PLAYER_SURFACE),
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures {
-                        controlsVisible = !controlsVisible
-                        keepControlsAlive()
-                    }
-                },
-        )
+        if (!isInPictureInPicture) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            controlsVisible = !controlsVisible
+                            keepControlsAlive()
+                        }
+                    },
+            )
 
-        AnimatedVisibility(
+            AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
@@ -288,6 +308,29 @@ fun PlayerScreen(
                     },
                 )
 
+                if (onMinimize != null) {
+                    ActionButton(
+                        isTv = isTv,
+                        onClick = onMinimize,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(
+                                top = if (isTv) 78.dp else 58.dp,
+                                end = if (isTv) 24.dp else 12.dp,
+                            )
+                            .testTag(TestTags.MINIMIZE_BUTTON),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MinimizeGlyph(
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.player_minimize))
+                        }
+                    }
+                }
+
                 if (state.streams.isNotEmpty()) {
                     LazyRow(
                         modifier = Modifier
@@ -320,9 +363,10 @@ fun PlayerScreen(
                     }
                 }
             }
+            }
         }
 
-        if (state.isBuffering && state.failure == null) {
+        if (!isInPictureInPicture && state.isBuffering && state.failure == null) {
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -339,7 +383,7 @@ fun PlayerScreen(
             }
         }
 
-        if (state.isReady) {
+        if (!isInPictureInPicture && state.isReady) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -348,7 +392,7 @@ fun PlayerScreen(
             )
         }
 
-        if (state.failure != null) {
+        if (!isInPictureInPicture && state.failure != null) {
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
