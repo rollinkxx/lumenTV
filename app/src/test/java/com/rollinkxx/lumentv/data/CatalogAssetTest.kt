@@ -74,6 +74,52 @@ class CatalogAssetTest {
     }
 
     @Test
+    fun streamsAreUniquePerChannelAndTrackTheirSource() {
+        val sources = setOf("iptv-org", "free-tv", "guovin")
+        var mergedChannels = 0
+        for (channel in catalog.channels) {
+            val urls = channel.streams.map { it.url }
+            assertEquals("${channel.id} stream duplikat", urls.size, urls.toSet().size)
+            for (stream in channel.streams) {
+                assertTrue(
+                    "${channel.id} sumber tidak dikenal: ${stream.source}",
+                    stream.source == null || stream.source in sources,
+                )
+            }
+            if (channel.source != "iptv-org") mergedChannels++
+        }
+        assertTrue("tidak ada channel dari sumber tambahan", mergedChannels > 0)
+    }
+
+    @Test
+    fun healthFieldsAreConsistent() {
+        val allowed = setOf("ok", "fail", "unknown")
+        var verified = 0
+        for (channel in catalog.channels) {
+            for (stream in channel.streams) {
+                val health = stream.health
+                assertTrue(
+                    "${channel.id} health tidak dikenal: $health",
+                    health == null || health in allowed,
+                )
+                if (stream.health == "ok") {
+                    assertTrue("${channel.id} stream ok tanpa verifiedAt", stream.verifiedAt != null)
+                    assertTrue("${channel.id} stream ok tanpa latency", stream.latencyMs != null)
+                }
+            }
+            if (channel.isVerified) {
+                verified++
+                assertTrue(
+                    "${channel.id} terverifikasi tapi stream pertama bukan ok",
+                    channel.streams.firstOrNull()?.isVerified == true,
+                )
+                assertTrue("${channel.id} terverifikasi tanpa verifiedAt", channel.verifiedAt != null)
+            }
+        }
+        assertEquals(catalog.stats.verifiedChannels, verified)
+    }
+
+    @Test
     fun channelIdsAreUnique() {
         val ids = catalog.channels.map { it.id }
         assertEquals(ids.size, ids.toSet().size)

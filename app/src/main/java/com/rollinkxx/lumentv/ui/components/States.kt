@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -66,14 +67,60 @@ fun ErrorState(isTv: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
-fun EmptyState(message: String, modifier: Modifier = Modifier) {
+fun EmptyState(
+    message: String,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    action: (@Composable () -> Unit)? = null,
+) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = message,
-            color = LumenColors.TextSecondary,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(24.dp),
-        )
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                tint = LumenColors.Outline,
+                modifier = Modifier.size(30.dp),
+            )
+            Text(
+                text = message,
+                color = LumenColors.TextPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    color = LumenColors.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (action != null) {
+                Spacer(Modifier.height(2.dp))
+                action()
+            }
+        }
     }
+}
+
+@Composable
+fun VerifiedEmptyState(
+    isTv: Boolean,
+    onShowAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EmptyState(
+        message = stringResource(R.string.empty_verified_title),
+        hint = stringResource(R.string.empty_verified_hint),
+        modifier = modifier,
+        action = {
+            ActionButton(isTv = isTv, onClick = onShowAll) {
+                Text(text = stringResource(R.string.filter_all))
+            }
+        },
+    )
 }

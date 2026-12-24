@@ -2,6 +2,12 @@ package com.rollinkxx.lumentv.data.model
 
 import kotlinx.serialization.Serializable
 
+object Health {
+    const val OK = "ok"
+    const val FAIL = "fail"
+    const val UNKNOWN = "unknown"
+}
+
 @Serializable
 data class StreamSource(
     val url: String,
@@ -9,7 +15,13 @@ data class StreamSource(
     val label: String? = null,
     val userAgent: String? = null,
     val referrer: String? = null,
-)
+    val source: String? = null,
+    val health: String? = null,
+    val latencyMs: Int? = null,
+    val verifiedAt: String? = null,
+) {
+    val isVerified: Boolean get() = health == Health.OK
+}
 
 @Serializable
 data class Channel(
@@ -21,10 +33,16 @@ data class Channel(
     val languageName: String? = null,
     val categories: List<String> = emptyList(),
     val logo: String? = null,
+    val source: String? = null,
+    val health: String? = null,
+    val latencyMs: Int? = null,
+    val verifiedAt: String? = null,
     val streams: List<StreamSource> = emptyList(),
     val altNames: List<String> = emptyList(),
 ) {
     val primaryStream: StreamSource? get() = streams.firstOrNull()
+
+    val isVerified: Boolean get() = health == Health.OK
 }
 
 @Serializable
@@ -45,6 +63,7 @@ data class CountryInfo(
 data class CatalogStats(
     val channelCount: Int = 0,
     val streamCount: Int = 0,
+    val verifiedChannels: Int = 0,
     val categories: List<CategoryInfo> = emptyList(),
     val countries: List<CountryInfo> = emptyList(),
 )

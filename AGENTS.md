@@ -6,21 +6,26 @@ rencana. Perbarui bila menemukan fakta baru.
 ## Apa isi repo ini
 
 Aplikasi Android LumenTV: pemutar channel TV streaming gratis dari seluruh dunia. Katalog
-diambil dari API publik iptv-org dan dibundel sebagai aset. Satu codebase, dua layout
-(Compose for TV dan Material3), player Media3.
+diambil dari API publik iptv-org plus dua playlist M3U publik di GitHub, lalu dibundel
+sebagai aset. Setiap stream diperiksa probe nyata (playlist + segmen pertama) sebelum
+ditandai terverifikasi. Satu codebase, dua layout (Compose for TV dan Material3), player
+Media3.
 
 Peta direktori:
 
 | Path | Isi |
 | --- | --- |
-| `app/src/main/assets/channels.json` | katalog hasil generate, 10.183 channel |
+| `app/src/main/assets/channels.json` | katalog hasil generate, 11.724 channel / 15.610 stream / 7.581 terverifikasi |
+| `tools/check_streams.py` | probe setiap stream sampai ada media yang bisa diunduh, output `build/health.json` |
+| `tools/test_fetch_channels.py` | unit test Python untuk parsing M3U, dedupe, dan penerapan health |
+| `.github/workflows/stream-health.yml` | probe 4 shard mingguan/manual, artifact health |
 | `app/src/main/java/com/rollinkxx/lumentv/data` | pembacaan katalog, indeks kategori/negara, favorit dan riwayat |
 | `app/src/main/java/com/rollinkxx/lumentv/ui` | layar Compose: home, list, search, player, komponen |
 | `app/src/test` | unit test JVM, termasuk validasi aset katalog asli |
 | `app/src/androidTest` | instrumented test dengan HLS lokal di `androidTest/assets` |
 | `tools/fetch_channels.py` | regenerate katalog, deterministik |
 | `tools/render_brand_assets.py` | generate ikon adaptive, PNG legacy, banner TV |
-| `.github/workflows/ci.yml` | build, unit test, lint, artifact APK |
+| `.github/workflows/ci.yml` | unit test Python, build, unit test, lint, artifact APK |
 | `.github/workflows/emulator.yml` | instrumented test di dua AVD |
 | `.github/scripts/run-instrumented-tests.sh` | skrip di dalam emulator runner |
 
@@ -43,6 +48,33 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
   dan hanya muncul sebagai file sementara di runner.
 
 ## Fakta yang sudah diverifikasi
+
+- Sandbox pengembangan tidak punya JDK/Android SDK, tetapi bisa dipasang untuk debugging:
+  `sudo apt-get install -y openjdk-21-jdk-headless unzip curl`, lalu command line tools
+  Android ke `/opt/android-sdk`, `sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"`,
+  dan `sdk.dir=/opt/android-sdk` di `local.properties`. `assembleDebug`,
+  `testDebugUnitTest`, `lintDebug`, dan `assembleDebugAndroidTest` sudah terbukti lulus
+  lokal setelah pemasangan itu. Gate akhir tetap run GitHub Actions.
+- Health run pertama 24 Desember 2026 (run id 51613670949) memeriksa 11.724 channel:
+  7.581 ok, 4.143 fail, shard terlama 736,9 detik dengan 64 thread. Kegagalan terbanyak:
+  playlist 1522, transport 1349, variant 911, segmen 298, manifest 46.
+- `workflow_dispatch` lewat `gh workflow run` gagal 404 bila file workflow belum ada di
+  branch default. Saat mengembangkan workflow baru, tambahkan trigger `push` sementara ke
+  branch kerja, jalankan, lalu hapus trigger itu sebelum merge.
+- Stream terverifikasi per sumber: iptv-org 6.878 dari 10.183 channel, free-tv 547 dari
+  1.049, guovin 156 dari 492. Probe berjalan dari runner GitHub di Amerika Serikat.
+- Regenerasi katalog deterministik bila `--snapshot-dir` dan laporan health yang sama
+  dipakai: dua kali `fetch_channels.py --snapshot-dir ... --health ...` menghasilkan byte
+  identik (`cmp` lulus).
+- Player tidak memaksa landscape di HP; `PlayerActivity` hanya menyetel
+  `SCREEN_ORIENTATION_SENSOR_LANDSCAPE` bila `DeviceMode.isTelevision`. Manifest tetap
+  menyimpan `configChanges`, jadi rotasi tidak membuat ulang activity. Kecerahan window
+  dikembalikan ke `BRIGHTNESS_OVERRIDE_NONE` di `onDestroy`.
+- Kontrol player memakai overlay yang hilang otomatis setelah 4 detik; slider kecerahan dan
+  volume adalah custom composable yang menangani sentuh dan tombol arah D-pad.
+- URL sumber tambahan yang sudah dicek HTTP 200 dan isinya playlist: Free-TV
+  `raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8` dan Guovin
+  `raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u`.
 
 - Repo memakai objek git SHA-256. `git init` di runner masih SHA-1, jadi kedua workflow
   menjalankan `git config --global init.defaultObjectFormat sha256` sebelum checkout. Checkout
@@ -85,5 +117,10 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
 ## Batasan yang diketahui
 
 - Banyak stream iptv-org mati, memblokir wilayah, atau minta referer/user agent khusus.
+- Hasil probe bergantung pada jaringan runner GitHub. Channel `fail` bisa hidup di
+  jaringan pengguna dan sebaliknya.
+- Channel `fail` tetap disimpan di katalog (muncul saat toggle Semua) supaya katalog tidak
+  menyusut; stream yang gagal ditandai `health: fail`.
 - Manifest mengizinkan cleartext traffic karena banyak stream memakai HTTP.
-- Navigasi D-pad belum diuji dengan key event otomatis; yang terbukti hanya fokus awal.
+- Navigasi D-pad belum diuji dengan key event otomatis di TV; yang terbukti hanya fokus
+  awal dan slider yang menangani tombol arah saat fokus (unit-level, bukan emulator TV).

@@ -542,9 +542,9 @@ def apply_health(
                 else:
                     stream["health"] = "unknown"
             verified_streams = [stream for stream in streams if stream.get("health") == "ok"]
-            other_streams = [stream for stream in streams if stream.get("health") != "ok"]
+            unknown_streams = [stream for stream in streams if stream.get("health") == "unknown"]
             dropped += sum(1 for stream in streams if stream.get("health") == "fail")
-            channel["streams"] = verified_streams + other_streams
+            channel["streams"] = verified_streams + unknown_streams
             channel["health"] = "ok"
             channel["latencyMs"] = entry.get("latencyMs")
             channel["verifiedAt"] = checked_at

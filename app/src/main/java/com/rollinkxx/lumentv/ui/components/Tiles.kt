@@ -1,5 +1,6 @@
 package com.rollinkxx.lumentv.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -24,13 +27,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +53,7 @@ import com.rollinkxx.lumentv.data.model.CategoryInfo
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.data.model.CountryInfo
 import com.rollinkxx.lumentv.ui.theme.LumenColors
+import com.rollinkxx.lumentv.ui.theme.categoryAccent
 
 @Composable
 fun ChannelTile(
@@ -55,7 +65,25 @@ fun ChannelTile(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
 ) {
-    val tileModifier = if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier
+    var focused by remember { mutableStateOf(false) }
+    val tileModifier = modifier
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        .onFocusChanged { focused = it.isFocused }
+        .graphicsLayer {
+            val scale = if (focused && isTv) 1.06f else 1f
+            scaleX = scale
+            scaleY = scale
+        }
+        .then(
+            if (focused && isTv) {
+                Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LumenColors.Gold.copy(alpha = 0.18f))
+            } else {
+                Modifier
+            },
+        )
+
     if (isTv) {
         TvCard(onClick = onClick, modifier = tileModifier) {
             ChannelTileContent(channel, isTv, isFavorite, hasFailed)
@@ -86,42 +114,65 @@ private fun ColumnScope.ChannelTileContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isTv) 96.dp else 64.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(LumenColors.SurfaceVariant),
+                .height(if (isTv) 104.dp else 76.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(LumenColors.SurfaceVariant, LumenColors.Surface),
+                    ),
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            if (channel.logo.isNullOrBlank()) {
-                Text(
-                    text = channel.name.take(2).uppercase(),
-                    color = LumenColors.TextSecondary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                )
-            } else {
-                AsyncImage(
-                    model = channel.logo,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (isTv) 80.dp else 52.dp)
-                        .padding(6.dp),
-                )
+            Box(
+                modifier = Modifier
+                    .size(if (isTv) 82.dp else 60.dp)
+                    .clip(CircleShape)
+                    .background(LumenColors.BackgroundDeep),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (channel.logo.isNullOrBlank()) {
+                    Text(
+                        text = channel.name.take(2).uppercase(),
+                        color = categoryAccent(channel.categories.firstOrNull().orEmpty()),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (isTv) 24.sp else 18.sp,
+                    )
+                } else {
+                    AsyncImage(
+                        model = channel.logo,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(if (isTv) 12.dp else 9.dp),
+                    )
+                }
             }
             if (hasFailed) {
                 Surface(
                     color = LumenColors.Danger,
                     shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Warning,
                         contentDescription = stringResource(R.string.channel_stream_failed),
                         tint = Color.White,
-                        modifier = Modifier.padding(2.dp).size(12.dp),
+                        modifier = Modifier.padding(3.dp).size(12.dp),
                     )
                 }
+            }
+            if (isFavorite) {
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
+                    contentDescription = stringResource(R.string.favorite_remove),
+                    tint = LumenColors.Gold,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(16.dp),
+                )
+            }
+            if (channel.isVerified) {
+                VerifiedBadge(
+                    compact = !isTv,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                )
             }
         }
         Text(
@@ -132,24 +183,64 @@ private fun ColumnScope.ChannelTileContent(
             overflow = TextOverflow.Ellipsis,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val subtitle = channel.countryName ?: channel.country
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = LumenColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
             val quality = channel.primaryStream?.quality
             if (!quality.isNullOrBlank()) {
-                Surface(color = LumenColors.SurfaceVariant, shape = RoundedCornerShape(4.dp)) {
+                Spacer(Modifier.width(6.dp))
+                Surface(
+                    color = LumenColors.SurfaceVariant,
+                    shape = RoundedCornerShape(4.dp),
+                ) {
                     Text(
                         text = quality,
-                        color = LumenColors.TextSecondary,
+                        color = LumenColors.Sky,
                         fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                     )
                 }
             }
-            Spacer(Modifier.width(6.dp))
-            if (isFavorite) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = stringResource(R.string.favorite_remove),
-                    tint = LumenColors.Gold,
-                    modifier = Modifier.size(14.dp),
+        }
+    }
+}
+
+@Composable
+fun VerifiedBadge(compact: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        color = LumenColors.Teal.copy(alpha = 0.92f),
+        contentColor = LumenColors.BackgroundDeep,
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(
+                horizontal = if (compact) 4.dp else 6.dp,
+                vertical = 2.dp,
+            ),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = stringResource(R.string.verified_badge),
+                tint = LumenColors.BackgroundDeep,
+                modifier = Modifier.size(if (compact) 12.dp else 13.dp),
+            )
+            if (!compact) {
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = stringResource(R.string.verified_badge),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }
@@ -164,10 +255,18 @@ fun CategoryTile(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
 ) {
-    val tileModifier = if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier
+    var focused by remember { mutableStateOf(false) }
+    val tileModifier = modifier
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        .onFocusChanged { focused = it.isFocused }
+        .graphicsLayer {
+            val scale = if (focused && isTv) 1.06f else 1f
+            scaleX = scale
+            scaleY = scale
+        }
     if (isTv) {
         TvCard(onClick = onClick, modifier = tileModifier) {
-            CategoryTileContent(category, isTv)
+            CategoryTileContent(category, isTv, focused)
         }
     } else {
         Card(
@@ -176,21 +275,29 @@ fun CategoryTile(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = LumenColors.Surface),
         ) {
-            CategoryTileContent(category, isTv)
+            CategoryTileContent(category, isTv, focused)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.CategoryTileContent(category: CategoryInfo, isTv: Boolean) {
+private fun ColumnScope.CategoryTileContent(category: CategoryInfo, isTv: Boolean, focused: Boolean) {
+    val accent = categoryAccent(category.id)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(if (isTv) 112.dp else 88.dp)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(LumenColors.SurfaceVariant, LumenColors.Surface),
+                    colors = listOf(accent.copy(alpha = 0.32f), LumenColors.Surface),
                 ),
+            )
+            .then(
+                if (focused && isTv) {
+                    Modifier.background(accent.copy(alpha = 0.18f))
+                } else {
+                    Modifier
+                },
             )
             .padding(14.dp),
     ) {
@@ -211,13 +318,17 @@ private fun ColumnScope.CategoryTileContent(category: CategoryInfo, isTv: Boolea
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(if (isTv) 20.dp else 14.dp)
+                .size(if (isTv) 22.dp else 16.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color.White, LumenColors.Gold, LumenColors.GoldDeep),
-                    ),
-                ),
+                .background(Brush.radialGradient(listOf(Color.White, accent, accent))),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .width(if (isTv) 46.dp else 36.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(accent),
         )
     }
 }
@@ -230,27 +341,44 @@ fun CountryTile(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
 ) {
-    val tileModifier = if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier
+    var focused by remember { mutableStateOf(false) }
+    val tileModifier = modifier
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        .onFocusChanged { focused = it.isFocused }
+        .graphicsLayer {
+            val scale = if (focused && isTv) 1.06f else 1f
+            scaleX = scale
+            scaleY = scale
+        }
     if (isTv) {
         TvCard(onClick = onClick, modifier = tileModifier) {
-            CountryTileContent(country, isTv)
+            CountryTileContent(country, isTv, focused)
         }
     } else {
         Card(
             onClick = onClick,
             modifier = tileModifier,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = LumenColors.Surface),
         ) {
-            CountryTileContent(country, isTv)
+            CountryTileContent(country, isTv, focused)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.CountryTileContent(country: CountryInfo, isTv: Boolean) {
+private fun ColumnScope.CountryTileContent(country: CountryInfo, isTv: Boolean, focused: Boolean) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (focused && isTv) {
+                    Modifier.background(LumenColors.Gold.copy(alpha = 0.16f))
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -280,5 +408,39 @@ private fun ColumnScope.CountryTileContent(country: CountryInfo, isTv: Boolean) 
                 style = MaterialTheme.typography.labelMedium,
             )
         }
+    }
+}
+
+@Composable
+fun LumenChip(
+    text: String,
+    selected: Boolean,
+    isTv: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = LumenColors.Gold,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .graphicsLayer {
+                val scale = if (focused && isTv) 1.08f else 1f
+                scaleX = scale
+                scaleY = scale
+            },
+        shape = RoundedCornerShape(50),
+        color = if (selected) accent else LumenColors.SurfaceVariant,
+        contentColor = if (selected) LumenColors.BackgroundDeep else LumenColors.TextPrimary,
+        border = if (focused && isTv) BorderStroke(2.dp, accent) else null,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }

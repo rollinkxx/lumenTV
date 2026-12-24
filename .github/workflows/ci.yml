@@ -43,6 +43,14 @@ jobs:
       - name: Set up Gradle with cache
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Catalog tool unit tests
+        run: python3 -m unittest discover -s tools -p "test_*.py" -v
+
       - name: Assemble debug
         run: ./gradlew --no-daemon assembleDebug
 

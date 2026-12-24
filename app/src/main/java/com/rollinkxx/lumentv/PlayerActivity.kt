@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.rollinkxx.lumentv.core.DeviceMode
 import com.rollinkxx.lumentv.core.ViewModelFactory
 import com.rollinkxx.lumentv.data.model.Channel
+import com.rollinkxx.lumentv.ui.player.PlayerDeviceControls
 import com.rollinkxx.lumentv.ui.player.PlayerScreen
 import com.rollinkxx.lumentv.ui.player.PlayerViewModel
 import com.rollinkxx.lumentv.ui.theme.LumenAppTheme
@@ -31,15 +32,19 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private val deviceControls by lazy { PlayerDeviceControls(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val isTv = DeviceMode.isTelevision(this)
+        if (isTv) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        val isTv = DeviceMode.isTelevision(this)
         setContent {
             LumenAppTheme(isTv = isTv) {
                 PlayerScreen(
@@ -49,6 +54,11 @@ class PlayerActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        deviceControls.restoreBrightness()
+        super.onDestroy()
     }
 
     companion object {

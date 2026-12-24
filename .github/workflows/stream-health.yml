@@ -4,8 +4,6 @@ name: Stream health
 # Results are uploaded as artifacts only; nothing is committed automatically.
 
 on:
-  push:
-    branches: ["feature/v1.1.0-health-sources-ui"]
   workflow_dispatch:
   schedule:
     # Every Monday at 03:17 UTC.

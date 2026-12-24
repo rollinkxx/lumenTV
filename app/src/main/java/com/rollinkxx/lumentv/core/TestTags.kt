@@ -13,4 +13,11 @@ object TestTags {
     const val PLAYER_READY = "player_ready"
     const val PLAYER_BUFFERING = "player_buffering"
     const val PLAYER_ERROR = "player_error"
+    const val PLAYER_CONTROLS = "player_controls"
+    const val BRIGHTNESS_SLIDER = "brightness_slider"
+    const val VOLUME_SLIDER = "volume_slider"
+    const val FILTER_VERIFIED = "filter_verified"
+    const val FILTER_ALL = "filter_all"
+    const val HOME_HERO = "home_hero"
+    const val HOME_CHANNEL = "home_channel"
 }

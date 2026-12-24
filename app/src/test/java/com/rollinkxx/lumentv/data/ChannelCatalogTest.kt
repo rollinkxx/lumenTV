@@ -85,6 +85,21 @@ class ChannelCatalogTest {
     }
 
     @Test
+    fun verifiedFilterKeepsOnlyVerifiedChannels() {
+        assertEquals(listOf("a"), ChannelFilters.apply(catalog.channels, verifiedOnly = false)
+            .filter { it.id == "a" }.map { it.id })
+        val verified = catalog.channels.mapIndexed { index, channel ->
+            if (index == 1) channel.copy(health = "ok") else channel
+        }
+        assertEquals(
+            listOf("b"),
+            ChannelFilters.apply(verified, verifiedOnly = true).map { it.id },
+        )
+        assertTrue(ChannelFilters.apply(verified, verifiedOnly = false).size == 3)
+        assertEquals(1, catalog.verifiedCount(verified))
+    }
+
+    @Test
     fun streamFallbackAdvancesUntilTheListIsExhausted() {
         assertEquals(1, StreamPlaylist.nextIndex(0, 3))
         assertEquals(2, StreamPlaylist.nextIndex(1, 3))
