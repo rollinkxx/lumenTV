@@ -140,7 +140,6 @@ fun PlayerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
             .onKeyEvent { event ->
                 if (controlsVisible || event.type != KeyEventType.KeyDown) {
                     return@onKeyEvent false
@@ -182,7 +181,7 @@ fun PlayerScreen(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color(0x99000000),
-                                Color(0x33000000),
+                                Color.Transparent,
                                 Color(0x99000000),
                             ),
                         ),

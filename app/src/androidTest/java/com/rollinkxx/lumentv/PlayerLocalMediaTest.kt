@@ -33,6 +33,7 @@ class PlayerLocalMediaTest {
 
         ActivityScenario.launch<PlayerActivity>(intent).use { scenario ->
             waitForReady(scenario)
+            VideoVisibility.assertVideoVisible("media lokal dengan overlay")
             captureScreenshot("03-player")
 
             scenario.onActivity { activity ->

@@ -85,9 +85,14 @@ melaporkan bukti. Agen implementer tidak merge PR dan tidak mengubah repository 
   punya `FEATURE_PICTURE_IN_PICTURE`, termasuk Android TV/Google TV; hanya fitur yang tidak
   ada yang menyembunyikannya. Video (`PlayerView`) berada di `FrameLayout`
   activity, di luar Compose, sehingga overlay kontrol bisa disembunyikan dengan
-  `View.INVISIBLE` walau recomposition Compose berhenti saat PiP. Overlay disembunyikan
+  `View.INVISIBLE` walau recomposition Compose berhenti saat PiP. Root Compose overlay
+  harus transparan: `background(Color.Black)` di root pernah menutupi `PlayerView` dan
+  membuat video hitam. Latar hitam hanya dari shutter `PlayerView` dan window activity. Overlay disembunyikan
   sebelum masuk PiP; lifecycle start/stop pindah ke activity, stop ditunda 600 ms dan
   dibatalkan bila PiP aktif, lalu `onDestroy` melepas player.
+- `VideoVisibility` di androidTest mengambil screenshot lalu menyampel 5x5 piksel di
+  tengah layar dan gagal bila semuanya hitam pekat, sehingga overlay opaque yang menutupi
+  video tertangkap otomatis.
 - Screenshot dan laporan test ditulis lewat MediaStore ke `/sdcard/Download/lumentv` lalu
   di-pull ke artifact, sehingga bertahan setelah `connectedAndroidTest` meng-uninstall app.
   `UiAutomation.executeShellCommand` untuk menulis ke `/sdcard/Download` terbukti tidak

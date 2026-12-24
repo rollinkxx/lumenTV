@@ -41,6 +41,20 @@ class PlayerControlsTest {
             composeRule.onNodeWithTag(TestTags.BRIGHTNESS_SLIDER).assertExists()
             composeRule.onNodeWithTag(TestTags.VOLUME_SLIDER).assertExists()
             composeRule.onNodeWithTag(TestTags.PLAYER_CONTROLS).assertExists()
+            waitForReady(scenario)
+            if (composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                    .fetchSemanticsNodes().isEmpty()
+            ) {
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                    "input keyevent 23",
+                ).close()
+                composeRule.waitUntil(timeoutMillis = 10_000) {
+                    composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            VideoVisibility.assertVideoVisible("overlay kontrol dengan media lokal")
+            captureScreenshot("11-video-with-controls")
             captureScreenshot("05-player-controls")
 
             composeRule.waitUntil(timeoutMillis = 20_000) {
@@ -285,6 +299,17 @@ class PlayerControlsTest {
             Thread.sleep(200)
         }
         assertTrue("orientasi tidak berubah ke $expected", false)
+    }
+
+    private fun waitForReady(scenario: ActivityScenario<PlayerActivity>) {
+        val deadline = SystemClock.elapsedRealtime() + 30_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            var ready = false
+            scenario.onActivity { activity -> ready = activity.viewModel.state.value.isReady }
+            if (ready) return
+            Thread.sleep(200)
+        }
+        throw AssertionError("media lokal tidak siap sebelum cek piksel")
     }
 
     private fun awaitOverlayHidden(
