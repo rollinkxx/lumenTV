@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import html
 import io
 import json
 import os
@@ -50,6 +51,17 @@ EXTRA_SOURCES = (
     ("iptv-org-id", "https://iptv-org.github.io/iptv/countries/id.m3u"),
     ("free-tv-id", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_indonesia.m3u8"),
     ("indoiptv", "https://raw.githubusercontent.com/nonton2020dirumah-gif/indoiptv/main/playlist.m3u"),
+    # Additional public Indonesian playlists found through GitHub search. The
+    # source id is kept in every stream so the health report can show per-source
+    # ok/geo/dead numbers.
+    ("dhanytv", "https://raw.githubusercontent.com/dhasap/dhanytv/main/dhanytv.m3u"),
+    ("tvdigital", "https://raw.githubusercontent.com/mgi24/tvdigital/main/idwork.m3u"),
+    ("iptvid", "https://raw.githubusercontent.com/zafratambores/iptvid/main/samsi"),
+    ("iptv-indonesia", "https://raw.githubusercontent.com/yositapjani/iptv-indonesia/main/indonesia.m3u"),
+    (
+        "indonesia-master",
+        "https://raw.githubusercontent.com/jablukbuluk86-art/iptv_indonesia_master.m3u/main/iptv_indonesia_master.m3u",
+    ),
 )
 
 CATEGORY_NAMES_ID = {
@@ -248,6 +260,24 @@ def primary_languages(feeds: list[dict[str, Any]]) -> dict[str, str]:
     return result
 
 
+def _split_stream_options(line: str) -> tuple[str, dict[str, str]]:
+    """Split Kodi-style ``url|User-Agent=...&Referer=...`` stream lines."""
+    if "|" not in line:
+        return html.unescape(line.strip()), {}
+    raw_url, raw_options = line.split("|", 1)
+    options: dict[str, str] = {}
+    for part in re.split(r"[&|]", raw_options):
+        if "=" not in part:
+            continue
+        key, value = part.split("=", 1)
+        key = key.strip().lower()
+        if key in ("user-agent", "http-user-agent"):
+            options["user-agent"] = value.strip()
+        elif key in ("referer", "referrer", "http-referrer", "http-referer"):
+            options["referrer"] = value.strip()
+    return html.unescape(raw_url.strip()), options
+
+
 def parse_m3u(text: str) -> list[dict[str, Any]]:
     """Parse an extended M3U playlist into stream entries."""
     entries: list[dict[str, Any]] = []
@@ -300,8 +330,13 @@ def parse_m3u(text: str) -> list[dict[str, Any]]:
             continue
         if line.startswith("#"):
             continue
-        if is_valid_stream_url(line):
-            pending["url"] = line
+        url, options = _split_stream_options(line)
+        if options.get("user-agent"):
+            pending["userAgent"] = options["user-agent"]
+        if options.get("referrer"):
+            pending["referrer"] = options["referrer"]
+        if is_valid_stream_url(url):
+            pending["url"] = url
             entries.append(pending)
         pending = None
     return entries
@@ -586,16 +621,15 @@ def apply_health(
     channels: list[dict[str, Any]],
     health: dict[str, Any],
 ) -> dict[str, int]:
-    """Apply probe results: verified streams first, failed streams pruned."""
+    """Apply per-stream probe results and keep every stream with its status."""
     results = {
         str(item.get("id")): item
         for item in (health.get("channels") or [])
         if item.get("id")
     }
-    verified = 0
-    failed = 0
-    unknown = 0
+    counts = {"ok": 0, "geo": 0, "dead": 0, "unknown": 0}
     dropped = 0
+    rank = {"ok": 0, "geo": 1, "unknown": 2, "dead": 3}
 
     for channel in channels:
         streams = channel.get("streams") or []
@@ -604,43 +638,81 @@ def apply_health(
             for stream in streams:
                 stream["health"] = "unknown"
             channel["health"] = "unknown"
-            unknown += 1
+            counts["unknown"] += 1
             continue
 
         checked_at = entry.get("checkedAt")
-        if entry.get("status") == "ok":
-            success_index = entry.get("streamIndex")
+        per_stream = {
+            int(item.get("index")): item
+            for item in (entry.get("streams") or [])
+            if isinstance(item.get("index"), int)
+        }
+        if per_stream:
             for index, stream in enumerate(streams):
-                if success_index is None:
+                item = per_stream.get(index)
+                if item is None:
                     stream["health"] = "unknown"
-                elif index < success_index:
-                    stream["health"] = "fail"
-                elif index == success_index:
+                    continue
+                status = str(item.get("status") or "dead")
+                if status not in ("ok", "geo", "dead"):
+                    status = "dead"
+                stream["health"] = status
+                if status == "ok":
+                    stream["latencyMs"] = item.get("latencyMs")
+                    stream["verifiedAt"] = checked_at
+                else:
+                    stream.pop("latencyMs", None)
+                    stream.pop("verifiedAt", None)
+        else:
+            # Older reports only carry the first successful stream index.
+            success_index = entry.get("streamIndex")
+            tried = int(entry.get("streamsTried") or 0)
+            for index, stream in enumerate(streams):
+                if entry.get("status") == "ok" and index == success_index:
                     stream["health"] = "ok"
                     stream["latencyMs"] = entry.get("latencyMs")
                     stream["verifiedAt"] = checked_at
-                else:
+                elif entry.get("status") == "ok":
                     stream["health"] = "unknown"
-            verified_streams = [stream for stream in streams if stream.get("health") == "ok"]
-            unknown_streams = [stream for stream in streams if stream.get("health") == "unknown"]
-            dropped += sum(1 for stream in streams if stream.get("health") == "fail")
-            channel["streams"] = verified_streams + unknown_streams
-            channel["health"] = "ok"
-            channel["latencyMs"] = entry.get("latencyMs")
-            channel["verifiedAt"] = checked_at
-            verified += 1
+                else:
+                    stream["health"] = "dead" if index < tried else "unknown"
+
+        statuses = [str(stream.get("health") or "unknown") for stream in streams]
+        if "ok" in statuses:
+            status = "ok"
+            latencies = [
+                int(stream.get("latencyMs"))
+                for stream in streams
+                if stream.get("health") == "ok" and stream.get("latencyMs") is not None
+            ]
+            channel["latencyMs"] = min(latencies) if latencies else None
+        elif "geo" in statuses:
+            status = "geo"
+            channel.pop("latencyMs", None)
+        elif "dead" in statuses:
+            status = "dead"
+            channel.pop("latencyMs", None)
         else:
-            tried = int(entry.get("streamsTried") or 0)
-            for index, stream in enumerate(streams):
-                stream["health"] = "fail" if index < tried else "unknown"
-            channel["health"] = "fail"
-            channel["verifiedAt"] = checked_at
-            failed += 1
+            status = "unknown"
+            channel.pop("latencyMs", None)
+        channel["health"] = status
+        channel["verifiedAt"] = checked_at
+        counts[status] += 1
+
+        ordered = sorted(
+            enumerate(streams),
+            key=lambda pair: (
+                rank.get(str(pair[1].get("health") or "unknown"), 2),
+                pair[0],
+            ),
+        )
+        channel["streams"] = [stream for _, stream in ordered]
 
     return {
-        "verified": verified,
-        "failed": failed,
-        "unknown": unknown,
+        "verified": counts["ok"],
+        "geo": counts["geo"],
+        "dead": counts["dead"],
+        "unknown": counts["unknown"],
         "droppedStreams": dropped,
     }
 
@@ -688,10 +760,37 @@ def compute_stats(
     ]
     country_summary.sort(key=lambda item: (-item["count"], item["name"].casefold(), item["code"]))
 
+    status_counts = {"ok": 0, "geo": 0, "dead": 0, "unknown": 0}
+    source_channels: dict[str, list[dict[str, Any]]] = {}
+    for channel in channels:
+        status = str(channel.get("health") or "unknown")
+        status_counts[status if status in status_counts else "unknown"] += 1
+        sources = {
+            str(stream.get("source"))
+            for stream in channel.get("streams") or []
+            if stream.get("source")
+        }
+        for source in sources:
+            source_channels.setdefault(source, []).append(channel)
+
+    source_summary = []
+    for source, members in source_channels.items():
+        counts = {"ok": 0, "geo": 0, "dead": 0, "unknown": 0}
+        for channel in members:
+            status = str(channel.get("health") or "unknown")
+            counts[status if status in counts else "unknown"] += 1
+        source_summary.append({"source": source, "channels": len(members), **counts})
+    source_summary.sort(key=lambda item: (-item["channels"], item["source"]))
+
     return {
         "channelCount": len(channels),
         "streamCount": stream_total,
-        "verifiedChannels": sum(1 for channel in channels if channel.get("health") == "ok"),
+        "verifiedChannels": status_counts["ok"],
+        "geoChannels": status_counts["geo"],
+        "deadChannels": status_counts["dead"],
+        "unknownChannels": status_counts["unknown"],
+        "visibleChannels": status_counts["ok"] + status_counts["geo"],
+        "sourceSummary": source_summary,
         "categories": category_summary,
         "countries": country_summary,
     }
@@ -1010,7 +1109,8 @@ def main() -> int:
     print(f"wrote {args.output}")
     print(
         f"channels={stats['channelCount']} streams={stats['streamCount']} "
-        f"verified={stats['verifiedChannels']}"
+        f"ok={stats['verifiedChannels']} geo={stats['geoChannels']} "
+        f"dead={stats['deadChannels']} unknown={stats['unknownChannels']}"
     )
     print(
         "extra sources: "
@@ -1027,9 +1127,18 @@ def main() -> int:
         print(f"carried over: {carry_info} channels dropped by upstream")
     if health_info:
         print(
-            f"health: verified={health_info['verified']} failed={health_info['failed']} "
-            f"unknown={health_info['unknown']} droppedStreams={health_info['droppedStreams']}"
+            f"health: ok={health_info['verified']} geo={health_info['geo']} "
+            f"dead={health_info['dead']} unknown={health_info['unknown']} "
+            f"droppedStreams={health_info['droppedStreams']}"
         )
+    if stats.get("sourceSummary"):
+        print("per source (channels with at least one stream from source):")
+        for item in stats["sourceSummary"]:
+            print(
+                f"  {item['source']:<18} {item['channels']:>5} channels "
+                f"ok={item['ok']:<5} geo={item['geo']:<4} dead={item['dead']:<5} "
+                f"unknown={item['unknown']}"
+            )
     print("top categories:")
     for item in stats["categories"][:10]:
         print(f"  {item['id']:<14} {item['count']:>5}  {item['name']}")

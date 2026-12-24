@@ -45,6 +45,19 @@ class ParseM3uTest(unittest.TestCase):
         self.assertEqual("https://example.com/", first["referrer"])
         self.assertEqual("https://e/noid.m3u8", entries[1]["url"])
 
+    def test_splits_stream_options_and_html_entities(self):
+        playlist = "\n".join(
+            [
+                "#EXTM3U",
+                "#EXTINF:-1,NET TV",
+                "http://e/live.m3u8?a=1&amp;b=2|User-Agent=LumenUA&Referer=https://e/",
+            ]
+        )
+        entry = fc.parse_m3u(playlist)[0]
+        self.assertEqual("http://e/live.m3u8?a=1&b=2", entry["url"])
+        self.assertEqual("LumenUA", entry["userAgent"])
+        self.assertEqual("https://e/", entry["referrer"])
+
     def test_keeps_declared_country_attribute(self):
         playlist = "\n".join(
             [
@@ -198,38 +211,97 @@ class ApplyHealthTest(unittest.TestCase):
             "streams": [{"url": f"https://e/{index}.m3u8"} for index in range(streams)],
         }
 
-    def health(self, status, index=None, tried=1):
+    def health(self, streams, status="ok"):
         return {
             "channels": [
                 {
                     "id": "a",
                     "status": status,
-                    "streamIndex": index,
+                    "streamIndex": next(
+                        (item["index"] for item in streams if item["status"] == "ok"),
+                        None,
+                    ),
                     "latencyMs": 321 if status == "ok" else None,
                     "checkedAt": "2026-12-24T15:00:00Z",
-                    "streamsTried": tried,
+                    "streamsTried": len(streams),
+                    "streams": streams,
                 }
             ]
         }
 
-    def test_verified_stream_moves_first_and_failed_streams_are_dropped(self):
+    def stream_result(self, index, status, latency=None):
+        return {
+            "index": index,
+            "url": f"https://e/{index}.m3u8",
+            "status": status,
+            "stage": "segment" if status in ("ok", "geo") else "transport",
+            "httpStatus": 200 if status == "ok" else 403 if status == "geo" else None,
+            "latencyMs": latency,
+            "error": None if status == "ok" else "blocked",
+        }
+
+    def test_ok_stream_moves_first_and_all_streams_keep_status(self):
         channel = self.channel(3)
-        info = fc.apply_health([channel], self.health("ok", index=1))
+        info = fc.apply_health(
+            [channel],
+            self.health(
+                [
+                    self.stream_result(0, "dead"),
+                    self.stream_result(1, "ok", 321),
+                    self.stream_result(2, "geo"),
+                ]
+            ),
+        )
         self.assertEqual(1, info["verified"])
-        self.assertEqual(1, info["droppedStreams"])
+        self.assertEqual(0, info["droppedStreams"])
         self.assertEqual("ok", channel["health"])
         self.assertEqual(321, channel["latencyMs"])
-        self.assertEqual(
-            ["ok", "unknown"],
-            [stream["health"] for stream in channel["streams"]],
-        )
+        self.assertEqual(["ok", "geo", "dead"], [stream["health"] for stream in channel["streams"]])
         self.assertEqual("https://e/1.m3u8", channel["streams"][0]["url"])
 
-    def test_all_failed_streams_are_kept(self):
+    def test_geo_channel_is_visible_and_not_counted_dead(self):
         channel = self.channel(2)
-        fc.apply_health([channel], self.health("fail", tried=2))
-        self.assertEqual("fail", channel["health"])
-        self.assertEqual(["fail", "fail"], [s["health"] for s in channel["streams"]])
+        info = fc.apply_health(
+            [channel],
+            self.health(
+                [self.stream_result(0, "geo"), self.stream_result(1, "dead")],
+                status="geo",
+            ),
+        )
+        self.assertEqual(1, info["geo"])
+        self.assertEqual(0, info["dead"])
+        self.assertEqual("geo", channel["health"])
+        self.assertEqual(["geo", "dead"], [stream["health"] for stream in channel["streams"]])
+
+    def test_all_dead_streams_are_kept(self):
+        channel = self.channel(2)
+        info = fc.apply_health(
+            [channel],
+            self.health(
+                [self.stream_result(0, "dead"), self.stream_result(1, "dead")],
+                status="dead",
+            ),
+        )
+        self.assertEqual(1, info["dead"])
+        self.assertEqual("dead", channel["health"])
+        self.assertEqual(["dead", "dead"], [s["health"] for s in channel["streams"]])
+
+    def test_old_report_without_streams_still_maps_fail_to_dead(self):
+        channel = self.channel(3)
+        report = {
+            "channels": [
+                {
+                    "id": "a",
+                    "status": "fail",
+                    "streamIndex": None,
+                    "checkedAt": "2026-12-24T15:00:00Z",
+                    "streamsTried": 2,
+                }
+            ]
+        }
+        fc.apply_health([channel], report)
+        self.assertEqual("dead", channel["health"])
+        self.assertEqual(["unknown", "dead", "dead"], [s["health"] for s in channel["streams"]])
 
     def test_missing_entry_is_unknown(self):
         channel = self.channel(1)
@@ -263,6 +335,47 @@ class CarryOverTest(unittest.TestCase):
         self.assertEqual("unknown", added["health"])
         self.assertNotIn("health", added["streams"][0])
         self.assertNotIn("latencyMs", added["streams"][0])
+
+
+class StatsTest(unittest.TestCase):
+    def test_counts_geo_dead_and_per_source_channels(self):
+        channels = [
+            {
+                "id": "a",
+                "name": "A",
+                "categories": ["news"],
+                "country": "ID",
+                "health": "ok",
+                "streams": [{"url": "https://e/a.m3u8", "source": "iptv-org"}],
+            },
+            {
+                "id": "b",
+                "name": "B",
+                "categories": ["news"],
+                "country": "ID",
+                "health": "geo",
+                "streams": [{"url": "https://e/b.m3u8", "source": "iptvid"}],
+            },
+            {
+                "id": "c",
+                "name": "C",
+                "categories": ["news"],
+                "country": "ID",
+                "health": "dead",
+                "streams": [{"url": "https://e/c.m3u8", "source": "iptvid"}],
+            },
+        ]
+        stats = fc.compute_stats(channels, CATEGORIES, COUNTRIES)
+        self.assertEqual(1, stats["verifiedChannels"])
+        self.assertEqual(1, stats["geoChannels"])
+        self.assertEqual(1, stats["deadChannels"])
+        self.assertEqual(2, stats["visibleChannels"])
+        by_source = {item["source"]: item for item in stats["sourceSummary"]}
+        self.assertEqual((2, 1, 1), (
+            by_source["iptvid"]["channels"],
+            by_source["iptvid"]["geo"],
+            by_source["iptvid"]["dead"],
+        ))
 
 
 class WriteCatalogTest(unittest.TestCase):
