@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import json
 import os
 import re
@@ -518,8 +519,11 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
 
 
 def load_catalog(path: str) -> list[dict[str, Any]]:
-    with open(path, encoding="utf-8") as handle:
-        payload = json.load(handle)
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if path.endswith(".gz"):
+        raw = gzip.decompress(raw)
+    payload = json.loads(raw.decode("utf-8"))
     channels = payload.get("channels") if isinstance(payload, dict) else None
     if not isinstance(channels, list):
         raise SystemExit(f"{path} tidak berisi daftar channels")

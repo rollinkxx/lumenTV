@@ -19,6 +19,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
+import io
 import json
 import os
 import re
@@ -32,7 +34,7 @@ from typing import Any, Iterable
 
 API_BASE = "https://iptv-org.github.io/api"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_OUTPUT = os.path.join(ROOT, "app", "src", "main", "assets", "channels.json")
+DEFAULT_OUTPUT = os.path.join(ROOT, "app", "src", "main", "assets", "channels.json.gz")
 
 # Only these container formats are supported by the player.
 VALID_SUFFIXES = (".m3u8", ".mpd", ".ts")
@@ -43,6 +45,11 @@ LOGO_FORMATS = ("PNG", "JPEG", "WEBP")
 EXTRA_SOURCES = (
     ("free-tv", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
     ("guovin", "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u"),
+    # Indonesia: country playlist from iptv-org, the dedicated Free-TV Indonesia
+    # playlist, and a public FTA playlist that carries the TVRI regional feeds.
+    ("iptv-org-id", "https://iptv-org.github.io/iptv/countries/id.m3u"),
+    ("free-tv-id", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_indonesia.m3u8"),
+    ("indoiptv", "https://raw.githubusercontent.com/nonton2020dirumah-gif/indoiptv/main/playlist.m3u"),
 )
 
 CATEGORY_NAMES_ID = {
@@ -132,9 +139,13 @@ GROUP_CATEGORIES = {
     "auto": "auto", "汽车": "science", "legislative": "legislative",
     "public": "public", "relax": "relax", "outdoor": "outdoor",
     "lifestyle": "lifestyle",
+    # Indonesian group titles used by the country playlists.
+    "nasional": "general", "daerah": "general", "olahraga": "sports",
+    "religi": "religious", "edukasi": "education",
 }
 
 COUNTRY_ALIASES = {"uk": "GB", "en": "GB"}
+QUALITY_TAGS = {"SD", "HD", "UHD", "FHD", "4K"}
 
 
 def fetch_json(
@@ -253,6 +264,7 @@ def parse_m3u(text: str) -> list[dict[str, Any]]:
                 "name": display or (attributes.get("tvg-name") or "").strip(),
                 "logo": (attributes.get("tvg-logo") or "").strip() or None,
                 "group": (attributes.get("group-title") or "").strip() or None,
+                "country": (attributes.get("tvg-country") or "").strip() or None,
                 "userAgent": None,
                 "referrer": None,
             }
@@ -389,10 +401,45 @@ def resolve_group(
     return "other", None
 
 
-def country_from_tvg_id(tvg_id: str | None, country_codes: set[str]) -> str | None:
-    if not tvg_id or "." not in tvg_id:
+def normalize_tvg_id(tvg_id: str | None) -> str | None:
+    """Strip the quality suffix used by the country playlists (``.id@SD``)."""
+    if not tvg_id:
         return None
-    suffix = tvg_id.rsplit(".", 1)[-1].strip()
+    cleaned = tvg_id.strip().split("@", 1)[0].strip()
+    return cleaned or None
+
+
+def channel_name_key(name: str | None) -> str:
+    """Reduce a display name to a comparison key without quality decorations."""
+    if not name:
+        return ""
+    cleaned = re.sub(r"[\[(].*?[\])]", " ", name)
+    cleaned = re.sub(r"(?i)\b(hd|fhd|uhd|sd|4k|1080p|720p|576p|480p)\b", " ", cleaned)
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", cleaned.casefold())
+
+
+def country_from_tvg_id(
+    tvg_id: str | None,
+    country_codes: set[str],
+    country_index: dict[str, str] | None = None,
+) -> str | None:
+    if not tvg_id:
+        return None
+    if "@" in tvg_id:
+        hint = tvg_id.rsplit("@", 1)[1].strip()
+        # iptv-org writes quality tags such as ".id@SD"; only a real country
+        # hint like "@Indonesia" should win over the tvg-id suffix.
+        if hint.upper() not in QUALITY_TAGS:
+            if len(hint) == 2 and hint.upper() in country_codes:
+                return hint.upper()
+            if country_index:
+                code = country_index.get(hint.casefold())
+                if code and code in country_codes:
+                    return code
+    normalized = normalize_tvg_id(tvg_id)
+    if not normalized or "." not in normalized:
+        return None
+    suffix = normalized.rsplit(".", 1)[-1].strip()
     if not suffix:
         return None
     code = suffix.upper()
@@ -402,6 +449,21 @@ def country_from_tvg_id(tvg_id: str | None, country_codes: set[str]) -> str | No
     if alias and alias in country_codes:
         return alias
     return None
+
+
+def country_from_entry(
+    entry: dict[str, Any],
+    country_codes: set[str],
+    country_index: dict[str, str],
+) -> str | None:
+    declared = str(entry.get("country") or "").strip()
+    if declared:
+        if len(declared) == 2 and declared.upper() in country_codes:
+            return declared.upper()
+        code = country_index.get(declared.casefold())
+        if code and code in country_codes:
+            return code
+    return country_from_tvg_id(entry.get("tvgId"), country_codes, country_index)
 
 
 def slug(value: str) -> str:
@@ -419,8 +481,10 @@ def merge_extra_sources(
 ) -> dict[str, int]:
     """Merge extra playlist entries into the catalog.
 
-    A stream joins an existing channel when its tvg-id matches the channel id.
-    Otherwise a new channel is created with an id prefixed by the source name.
+    A stream joins an existing channel when its normalized tvg-id matches the
+    channel id, then when its normalized display name matches exactly one
+    channel. Otherwise a new channel is created with an id prefixed by the
+    source name. The same URL is never added to a channel twice.
     """
     valid_categories = {str(category["id"]) for category in categories}
     country_by_code = {str(country["code"]): country for country in countries}
@@ -428,7 +492,17 @@ def merge_extra_sources(
     country_index = country_name_index(countries)
 
     by_id: dict[str, dict[str, Any]] = {channel["id"].casefold(): channel for channel in channels}
-    by_tvg: dict[str, dict[str, Any]] = dict(by_id)
+    by_tvg: dict[str, dict[str, Any]] = {
+        channel["id"].casefold(): channel for channel in channels
+    }
+    name_candidates: dict[str, list[dict[str, Any]]] = {}
+    for channel in channels:
+        key = channel_name_key(str(channel.get("name") or ""))
+        if key:
+            name_candidates.setdefault(key, []).append(channel)
+    by_name: dict[str, dict[str, Any]] = {
+        key: items[0] for key, items in name_candidates.items() if len(items) == 1
+    }
     urls_by_channel: dict[str, set[str]] = {
         channel["id"]: {str(stream["url"]) for stream in channel["streams"]}
         for channel in channels
@@ -439,18 +513,21 @@ def merge_extra_sources(
 
     for source in sorted(entries_by_source):
         for entry in entries_by_source[source]:
-            tvg_key = (entry.get("tvgId") or "").casefold() or None
+            tvg_key = (normalize_tvg_id(entry.get("tvgId")) or "").casefold() or None
             target = by_tvg.get(tvg_key) if tvg_key else None
 
             if target is None:
-                local = entry.get("tvgId") or slug(entry.get("name") or "")
+                target = by_name.get(channel_name_key(entry.get("name")))
+
+            if target is None:
+                local = normalize_tvg_id(entry.get("tvgId")) or slug(entry.get("name") or "")
                 channel_id = f"{source}:{local}"
                 if channel_id.casefold() in by_id:
                     channel_id = f"{source}:{slug(entry.get('name') or '')}-{added_channels}"
                 category, group_country = resolve_group(
                     entry.get("group"), valid_categories, country_index
                 )
-                country_code = country_from_tvg_id(entry.get("tvgId"), country_codes) or group_country
+                country_code = country_from_entry(entry, country_codes, country_index) or group_country
                 country = country_by_code.get(country_code) if country_code else None
                 language_code = None
                 if country:
@@ -475,6 +552,9 @@ def merge_extra_sources(
                 by_id[channel_id.casefold()] = target
                 if tvg_key:
                     by_tvg[tvg_key] = target
+                name_key = channel_name_key(target["name"])
+                if name_key:
+                    by_name.setdefault(name_key, target)
                 urls_by_channel[channel_id] = set()
                 added_channels += 1
 
@@ -745,11 +825,67 @@ def build_catalog(
     }
 
 
+def carry_over_channels(
+    channels: list[dict[str, Any]],
+    previous: dict[str, Any],
+) -> int:
+    """Keep channels that upstream dropped so the catalog never shrinks.
+
+    Their probe fields are cleared; the next health run decides whether they
+    still play. Existing channels are never replaced.
+    """
+    known = {channel["id"] for channel in channels}
+    carried = 0
+    for channel in previous.get("channels") or []:
+        channel_id = channel.get("id")
+        if not channel_id or channel_id in known:
+            continue
+        if not channel.get("streams"):
+            continue
+        entry = json.loads(json.dumps(channel))
+        entry["health"] = "unknown"
+        for stream in entry.get("streams") or []:
+            for field in ("health", "latencyMs", "verifiedAt"):
+                stream.pop(field, None)
+        channels.append(entry)
+        known.add(channel_id)
+        carried += 1
+    return carried
+
+
+def write_catalog(path: str, payload: str) -> None:
+    """Write the catalog, gzip-compressed when the path ends with .gz.
+
+    The gzip header keeps mtime 0 and no file name so two runs with the same
+    inputs produce identical bytes.
+    """
+    data = payload.encode("utf-8")
+    if not path.endswith(".gz"):
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return
+    buffer = io.BytesIO()
+    with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0, filename="") as archive:
+        archive.write(data)
+    with open(path, "wb") as handle:
+        handle.write(buffer.getvalue())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-base", default=API_BASE)
     parser.add_argument("--output", default=DEFAULT_OUTPUT)
     parser.add_argument("--max-streams", type=int, default=3)
+    parser.add_argument(
+        "--candidate-streams",
+        type=int,
+        default=None,
+        help=(
+            "Streams kept per channel before health filtering (defaults to "
+            "--max-streams). Probes can use a larger budget so a working stream "
+            "from an added source survives the final cap."
+        ),
+    )
     parser.add_argument("--timeout", type=int, default=60)
     parser.add_argument(
         "--generated-at",
@@ -775,7 +911,16 @@ def main() -> int:
         default=None,
         help="Health report from tools/check_streams.py to merge into the catalog.",
     )
+    parser.add_argument(
+        "--carry-over",
+        default=None,
+        help=(
+            "Previous catalog whose channels are kept when upstream removed them. "
+            "Their health fields are reset and they are probed again."
+        ),
+    )
     args = parser.parse_args()
+    candidate_streams = args.candidate_streams or args.max_streams
 
     def snapshot(name: str) -> str | None:
         if not args.snapshot_dir:
@@ -800,7 +945,7 @@ def main() -> int:
         logos=api["logos"],
         feeds=api["feeds"],
         languages=api["languages"],
-        max_streams=args.max_streams,
+        max_streams=candidate_streams,
     )
 
     sources: list[tuple[str, str]] = []
@@ -831,8 +976,16 @@ def main() -> int:
         categories=api["categories"],
         countries=api["countries"],
         language_names=language_names,
-        max_streams=args.max_streams,
+        max_streams=candidate_streams,
     )
+
+    carry_info = 0
+    if args.carry_over:
+        with open(args.carry_over, "rb") as handle:
+            raw = handle.read()
+        if args.carry_over.endswith(".gz"):
+            raw = gzip.decompress(raw)
+        carry_info = carry_over_channels(catalog["channels"], json.loads(raw.decode("utf-8")))
 
     catalog["channels"].sort(key=lambda c: (str(c["name"]).casefold(), str(c["id"])))
 
@@ -842,14 +995,16 @@ def main() -> int:
             health_report = json.load(handle)
         health_info = apply_health(catalog["channels"], health_report)
 
+    for channel in catalog["channels"]:
+        channel["streams"] = channel["streams"][: args.max_streams]
+
     catalog["stats"] = compute_stats(catalog["channels"], api["categories"], api["countries"])
     catalog["generatedAt"] = args.generated_at
 
     output_dir = os.path.dirname(os.path.abspath(args.output))
     os.makedirs(output_dir, exist_ok=True)
     payload = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n"
-    with open(args.output, "w", encoding="utf-8") as handle:
-        handle.write(payload)
+    write_catalog(args.output, payload)
 
     stats = catalog["stats"]
     print(f"wrote {args.output}")
@@ -868,6 +1023,8 @@ def main() -> int:
         f"merged: channels+{merge_info['addedChannels']} streams+{merge_info['addedStreams']} "
         f"touched={merge_info['touchedChannels']}"
     )
+    if carry_info:
+        print(f"carried over: {carry_info} channels dropped by upstream")
     if health_info:
         print(
             f"health: verified={health_info['verified']} failed={health_info['failed']} "

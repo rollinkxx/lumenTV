@@ -2,6 +2,7 @@
     python3 -m unittest discover -s tools -p "test_*.py"
 """
 
+import os
 import unittest
 
 import fetch_channels as fc
@@ -43,6 +44,28 @@ class ParseM3uTest(unittest.TestCase):
         self.assertEqual("ExampleUA", first["userAgent"])
         self.assertEqual("https://example.com/", first["referrer"])
         self.assertEqual("https://e/noid.m3u8", entries[1]["url"])
+
+    def test_keeps_declared_country_attribute(self):
+        playlist = "\n".join(
+            [
+                "#EXTM3U",
+                '#EXTINF:-1 tvg-id="CNBCIndonesia.am" tvg-country="ID" '
+                'group-title="Indonesia",CNBC Indonesia',
+                "https://e/cnbc.m3u8",
+            ]
+        )
+        self.assertEqual("ID", fc.parse_m3u(playlist)[0]["country"])
+
+    def test_normalizes_quality_suffix_and_resolves_country_hints(self):
+        self.assertEqual("CCTV1.cn", fc.normalize_tvg_id("CCTV1.cn@SD"))
+        self.assertIsNone(fc.normalize_tvg_id(None))
+        self.assertEqual(
+            "ID",
+            fc.country_from_tvg_id("AngelTV.in@Indonesia", {"ID", "IN"}, {"indonesia": "ID"}),
+        )
+        self.assertEqual("ID", fc.country_from_tvg_id("TVRIJakarta.id@SD", {"ID"}, {}))
+        self.assertEqual("ID", fc.country_from_tvg_id("CelebesTV.id@SD", {"ID", "SD"}, {}))
+        self.assertIsNone(fc.country_from_tvg_id("CCTV1.cn", {"ID"}, {}))
 
     def test_maps_group_to_category_and_country(self):
         self.assertEqual(
@@ -136,6 +159,34 @@ class MergeExtraSourcesTest(unittest.TestCase):
         self.merge([channel], entries)
         self.assertEqual(3, len(channel["streams"]))
 
+    def test_name_and_country_dedupe_mismatched_tvg_id(self):
+        channel = self.base_channel("CNBCIndonesia.id")
+        channel["name"] = "CNBC Indonesia"
+        entries = {
+            "free-tv": [
+                {"tvgId": "CNBCIndonesia.am", "name": "CNBC Indonesia", "group": "Indonesia",
+                 "url": "https://free-tv/cnbc.m3u8", "logo": None,
+                 "userAgent": None, "referrer": None, "country": "ID"},
+            ]
+        }
+        info = self.merge([channel], entries)
+        self.assertEqual(0, info["addedChannels"])
+        self.assertEqual("https://free-tv/cnbc.m3u8", channel["streams"][1]["url"])
+
+    def test_quality_suffix_matches_channel_id(self):
+        channel = self.base_channel("TVRIJakarta.id")
+        channel["name"] = "TVRI Jakarta"
+        entries = {
+            "indoiptv": [
+                {"tvgId": "TVRIJakarta.id@SD", "name": "TVRI Jakarta (1080p)", "group": "TV Daerah",
+                 "url": "https://indoiptv/jakarta.m3u8", "logo": None,
+                 "userAgent": None, "referrer": None, "country": None},
+            ]
+        }
+        info = self.merge([channel], entries)
+        self.assertEqual(0, info["addedChannels"])
+        self.assertEqual(2, len(channel["streams"]))
+
 
 class ApplyHealthTest(unittest.TestCase):
     def channel(self, streams):
@@ -185,6 +236,24 @@ class ApplyHealthTest(unittest.TestCase):
         fc.apply_health([channel], {"channels": []})
         self.assertEqual("unknown", channel["health"])
         self.assertEqual("unknown", channel["streams"][0]["health"])
+
+
+class WriteCatalogTest(unittest.TestCase):
+    def test_gzip_output_is_deterministic_and_round_trips(self):
+        import gzip
+        import tempfile
+
+        payload = '{"channels":[]}\n'
+        with tempfile.TemporaryDirectory() as directory:
+            first = os.path.join(directory, "a.json.gz")
+            second = os.path.join(directory, "b.json.gz")
+            fc.write_catalog(first, payload)
+            fc.write_catalog(second, payload)
+            with open(first, "rb") as handle:
+                first_bytes = handle.read()
+            with open(second, "rb") as handle:
+                self.assertEqual(first_bytes, handle.read())
+            self.assertEqual(payload, gzip.decompress(first_bytes).decode("utf-8"))
 
 
 if __name__ == "__main__":
