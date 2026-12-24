@@ -29,7 +29,9 @@ adb shell cat /sdcard/Download/lumentv/real-stream.json \
 # connectedAndroidTest uninstalls the app when it finishes, so reinstall before
 # taking the launch screenshot that proves the app runs on this AVD.
 adb install -r app/build/outputs/apk/debug/app-debug.apk || ./gradlew --no-daemon installDebug || true
-adb shell am start -W -n com.rollinkxx.lumentv/.MainActivity || true
+adb shell am force-stop com.rollinkxx.lumentv || true
+adb shell am start -W -n com.rollinkxx.lumentv/.MainActivity \
+    > "artifacts/cold-start-${device_name}.txt" 2>&1 || true
 sleep 15
 adb exec-out screencap -p > "artifacts/screenshot-${device_name}-launch.png" || true
 adb logcat -d -v threadtime > "artifacts/logcat-${device_name}-after-launch.log" || true

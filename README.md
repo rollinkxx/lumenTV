@@ -9,10 +9,10 @@ playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar channel 
 tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata sebelum ditandai
 terverifikasi.
 
-## Fitur v1.2
+## Fitur v1.3
 
-- Beranda dengan hero bergradien, statistik katalog, kolom pencarian, chip kategori dan
-  negara, serta daftar channel pilihan.
+- Beranda dengan hero bergradien, statistik katalog, kolom pencarian, section Indonesia,
+  chip kategori dan negara (chip Indonesia di urutan depan), serta daftar channel pilihan.
 - Filter Terverifikasi aktif secara bawaan di beranda, daftar channel, dan hasil pencarian;
   toggle Semua menampilkan seluruh channel.
 - Kartu channel dengan logo bulat, nama, negara, badge kualitas, dan badge Terverifikasi.
@@ -23,12 +23,19 @@ terverifikasi.
 - Player Media3 ExoPlayer: kontrol overlay yang muncul saat layar disentuh atau OK ditekan
   dan hilang otomatis setelah 4 detik, pemilihan stream, pindah otomatis ke stream cadangan
   (maksimal 3 per channel), serta penanda channel yang streamnya pernah gagal total.
-- Slider kecerahan vertikal di sisi kiri dan slider volume vertikal di sisi kanan. Keduanya
-  bisa disentuh dan dikendalikan D-pad saat fokus; volume memakai `AudioManager` stream
-  musik, kecerahan memakai window attributes dan dikembalikan ke setelan sistem saat player
-  ditutup.
-- Rotasi layar mengikuti pengguna di HP (tidak ada pemaksaan landscape); player TV tetap
-  landscape.
+- Gestur player di HP: geser vertikal di separuh kiri mengubah kecerahan, separuh kanan
+  mengubah volume. Indikator kecil berisi ikon, persentase, dan bar tipis muncul saat
+  digeser dan hilang setelah 2 detik; tap tetap menampilkan atau menyembunyikan kontrol.
+  Di TV tidak ada gestur sentuh, jadi slider kecerahan dan volume tetap ada di panel
+  kontrol dan bisa diatur D-pad.
+- Rotasi HP memakai `SCREEN_ORIENTATION_SENSOR`, sehingga layar tetap mengikuti sensor
+  walau rotasi otomatis di pengaturan HP dimatikan. Player TV tetap
+  `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`.
+- APK release diperkecil dengan R8 (`isMinifyEnabled` + `isShrinkResources`) dan katalog
+  disimpan sebagai gzip (`assets/channels.json.gzip`), didekompres sekali ke cache internal
+  saat pertama dibuka lalu dibaca offline. Ekstensi `.gzip` dipakai karena aapt2 otomatis
+  mendekompres aset berakhiran `.gz` saat packaging, sehingga payload tidak akan tetap
+  terkompres di APK.
 - Minimize ala picture-in-picture di setiap perangkat yang melaporkan
   `FEATURE_PICTURE_IN_PICTURE`, termasuk Android TV / Google TV: tombol Perkecil berikon di
   kontrol player, masuk PiP otomatis saat menekan Home (API 31+ memakai auto-enter, versi
@@ -45,15 +52,21 @@ terverifikasi.
 | iptv-org | `https://iptv-org.github.io/api/*.json` | channel, stream, kategori, negara, logo, feed |
 | Free-TV | `https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8` | playlist M3U internasional |
 | Guovin | `https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u` | playlist M3U (banyak channel Tiongkok) |
+| iptv-org Indonesia | `https://iptv-org.github.io/iptv/countries/id.m3u` | playlist negara Indonesia dari iptv-org |
+| Free-TV Indonesia | `https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_indonesia.m3u8` | playlist Indonesia dari Free-TV |
+| indoiptv | `https://raw.githubusercontent.com/nonton2020dirumah-gif/indoiptv/main/playlist.m3u` | playlist FTA publik Indonesia, termasuk TVRI daerah |
 
 Ketiga URL di atas diperiksa mengembalikan HTTP 200 dengan isi playlist/JSON yang valid
 sebelum dipakai. Setiap stream di katalog menyimpan field `source`, dan setiap channel
 menyimpan sumber asalnya di `source`.
 
-Penggabungan memakai `tvg-id` sebagai kunci: kalau cocok dengan id channel yang sudah ada,
-stream ditambahkan ke channel itu; kalau tidak, dibuat channel baru dengan id berprefiks
-sumber (`free-tv:...`, `guovin:...`), kategori dari `group-title` yang dipetakan, dan negara
-dari sufiks `tvg-id` atau nama negara di `group-title`.
+Penggabungan memakai `tvg-id` yang dinormalisasi (akhiran kualitas seperti `@SD` dibuang)
+sebagai kunci pertama. Kalau tidak cocok, nama channel yang sudah ada dipakai bila unik
+(setelah membuang akhiran kualitas seperti `HD` atau `(1080p)`), lalu URL yang sama tidak
+pernah ditambahkan dua kali. Kalau tetap tidak ada, dibuat channel baru dengan id berprefiks
+sumber (`free-tv:...`, `iptv-org-id:...`, `indoiptv:...`), kategori dari `group-title` yang
+dipetakan, dan negara dari `tvg-country`, petunjuk `@Indonesia`, sufiks `tvg-id`, atau nama
+negara di `group-title`.
 
 ## Health check stream
 
@@ -92,6 +105,15 @@ Setelah artifact diunduh, katalog diperbarui dengan:
 python3 tools/fetch_channels.py --health build/health-merged.json
 ```
 
+Untuk menambah sumber baru tanpa memotong stream, buat katalog kandidat lebih dulu, probe
+lewat dispatch dengan `catalog` dan `max-streams` yang sesuai, lalu terapkan hasilnya:
+
+```bash
+python3 tools/fetch_channels.py --candidate-streams 6 --output /tmp/candidate.json
+# dispatch stream-health.yml dengan catalog=/tmp/candidate.json (di branch kerja)
+python3 tools/fetch_channels.py --health build/health-merged.json
+```
+
 Langkah ini mengurutkan stream terverifikasi di depan, mengisi `health` (`ok`/`fail`/
 `unknown`), `latencyMs`, dan `verifiedAt`, lalu membuang stream gagal bila channel itu
 punya stream lain yang ok. Channel dengan minimal satu stream ok dihitung terverifikasi.
@@ -127,7 +149,7 @@ sehingga ikut terunggah.
 | Coil | 2.7.0 |
 | compileSdk / targetSdk | 35 |
 | minSdk | 24 |
-| versionCode / versionName | 3 / 1.2.0 |
+| versionCode / versionName | 4 / 1.3.0 |
 
 `minSdk 24` dipilih karena Compose, Media3, dan Compose for TV mendukung API 21+, sementara
 Android TV yang masih dipakai sehari-hari umumnya API 24+. `compileSdk`/`targetSdk 35`
@@ -166,33 +188,42 @@ Script `tools/fetch_channels.py` mengunduh semua sumber, lalu:
 
 1. Membuang stream yang URL-nya bukan http/https dengan akhiran `.m3u8`, `.mpd`, atau `.ts`.
 2. Membuang channel tanpa stream valid, channel NSFW, dan channel yang sudah tutup.
-3. Menyimpan maksimal 3 stream per channel, diurutkan kualitas tertinggi lalu URL.
-4. Menggabungkan entry playlist tambahan memakai `tvg-id`, tanpa URL duplikat.
+3. Menyimpan stream kandidat per channel (`--candidate-streams`, default sama dengan
+   `--max-streams`), diurutkan kualitas tertinggi lalu URL. Katalog final dibatasi 3 stream
+   setelah health diterapkan, sehingga stream ok dari sumber baru tidak terpotong.
+4. Menggabungkan entry playlist tambahan memakai `tvg-id` lalu nama+URL, tanpa URL duplikat.
+   Channel yang dihapus upstream tetap dibawa dari katalog lama lewat `--carry-over`.
 5. Mengambil logo PNG/JPEG/WEBP terbesar yang masih dipakai, bahasa utama dari feed utama
    (fallback ke bahasa negara), serta nama kategori dalam Bahasa Indonesia.
 6. Bila `--health` diberikan, menerapkan hasil probe seperti dijelaskan di atas.
-7. Menulis JSON padat ke `app/src/main/assets/channels.json` dengan urutan stabil (nama lalu
-   id channel), plus ringkasan kategori dan negara di blok `stats`.
+7. Menulis katalog ke `app/src/main/assets/channels.json.gzip` (gzip deterministik, mtime 0)
+   dengan urutan stabil (nama lalu id channel), plus ringkasan kategori dan negara di blok
+   `stats`.
 
 ```bash
 python3 tools/fetch_channels.py
 python3 tools/fetch_channels.py --generated-at 2026-12-01
 python3 tools/fetch_channels.py --snapshot-dir /tmp/iptv-snapshot   # cache sumber
 python3 tools/fetch_channels.py --health build/health-merged.json  # terapkan probe
+python3 tools/fetch_channels.py --carry-over /tmp/old.json.gzip       # pertahankan channel lama
 python3 tools/fetch_channels.py --extra-source mysrc=https://example.com/list.m3u
 ```
 
 Dengan `--snapshot-dir`, unduhan disimpan dan dipakai ulang, sehingga menjalankan ulang
 script pada snapshot dan laporan health yang sama menghasilkan byte identik.
 
-Hasil saat ini: 11.724 channel, 16.020 stream, 7.543 channel terverifikasi, 30 kategori,
-184 negara.
+Hasil saat ini (health run 51660355983, 24 Desember 2026): 11.789 channel, 15.873 stream,
+7.636 channel terverifikasi, 30 kategori, 184 negara. Sebanyak 151 channel berlokasi
+Indonesia dan 68 di antaranya terverifikasi, termasuk TVRI, TVRI World, TVRI Sport, CNBC
+Indonesia, tvOne, BTV, Magna Channel, MDTV, Moji, JTV, dan 21 feed TVRI daerah.
 
 | Sumber | Channel | Terverifikasi |
 | --- | --- | --- |
-| iptv-org | 10.183 | 6.840 |
-| free-tv | 1.049 | 549 |
-| guovin | 492 | 154 |
+| iptv-org | 10.220 | 6.922 |
+| free-tv | 1.055 | 546 |
+| guovin | 492 | 147 |
+| indoiptv | 21 | 21 |
+| iptv-org-id | 1 | 0 |
 
 ## Ikon dan banner
 
@@ -228,8 +259,9 @@ izinkan pemasangan dari sumber tidak dikenal.
   dibuang bila ada yang ok, channel tanpa hasil tetap `unknown`).
 - Instrumented test (`app/src/androidTest`): alur beranda -> kategori -> daftar channel ->
   kembali, membuka player dari daftar channel, pemutaran HLS lokal sampai state siap,
-  slider kecerahan dan volume muncul bersama kontrol lalu hilang otomatis, rotasi tidak
-  dipaksa landscape di HP (activity tidak dibuat ulang), PiP lewat tombol di perangkat yang
+  slider kecerahan dan volume hanya ada di TV, gestur vertikal di HP mengubah kecerahan dan
+  volume lalu indikatornya hilang setelah 2 detik, rotasi HP tetap mengikuti sensor walau
+  `accelerometer_rotation` dimatikan (activity tidak dibuat ulang), PiP lewat tombol di perangkat yang
   mendukung PiP dan lewat Home di HP (playback lanjut, overlay hilang, state utuh saat
   expand), serta pemutaran channel terverifikasi dengan internet nyata. Test fungsional memakai media lokal
   `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
@@ -243,7 +275,9 @@ izinkan pemasangan dari sumber tidak dikenal.
 - `.github/workflows/emulator.yml`: dua AVD dengan `reactivecircus/android-emulator-runner@v2`,
   yaitu Android TV `x86_64` API 36 dan HP `google_apis` API 34 `x86_64`.
 - `.github/workflows/stream-health.yml`: probe 4 shard mingguan atau manual, artifact
-  `health-merged`, tanpa commit otomatis.
+  `health-merged`, tanpa commit otomatis. Dispatch manual menerima input `catalog` (JSON
+  atau `.json.gzip`) dan `max-streams`, sehingga katalog kandidat bisa diprobe sebelum
+  dijadikan aset.
 
 Catatan checkout: repositori ini memakai objek git SHA-256, sedangkan `git init` di runner
 masih membuat repositori SHA-1. Workflow menjalankan

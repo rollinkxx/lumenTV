@@ -1,6 +1,7 @@
 package com.rollinkxx.lumentv.data
 
 import com.rollinkxx.lumentv.data.model.CatalogFile
+import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,11 +11,12 @@ import org.junit.Test
 class CatalogAssetTest {
 
     private val catalog: CatalogFile by lazy {
-        val stream = javaClass.classLoader?.getResourceAsStream("channels.json")
-            ?: error("channels.json tidak ditemukan di classpath test")
+        val stream = javaClass.classLoader?.getResourceAsStream("channels.json.gzip")
+            ?: error("channels.json.gzip tidak ditemukan di classpath test")
         stream.use {
+            val raw = GZIPInputStream(it).bufferedReader().use { reader -> reader.readText() }
             Json { ignoreUnknownKeys = true }
-                .decodeFromString(CatalogFile.serializer(), it.readBytes().decodeToString())
+                .decodeFromString(CatalogFile.serializer(), raw)
         }
     }
 
@@ -75,7 +77,7 @@ class CatalogAssetTest {
 
     @Test
     fun streamsAreUniquePerChannelAndTrackTheirSource() {
-        val sources = setOf("iptv-org", "free-tv", "guovin")
+        val sources = setOf("iptv-org", "free-tv", "guovin", "iptv-org-id", "free-tv-id", "indoiptv")
         var mergedChannels = 0
         for (channel in catalog.channels) {
             val urls = channel.streams.map { it.url }

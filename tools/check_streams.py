@@ -521,7 +521,7 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
 def load_catalog(path: str) -> list[dict[str, Any]]:
     with open(path, "rb") as handle:
         raw = handle.read()
-    if path.endswith(".gz"):
+    if path.endswith((".gz", ".gzip")):
         raw = gzip.decompress(raw)
     payload = json.loads(raw.decode("utf-8"))
     channels = payload.get("channels") if isinstance(payload, dict) else None

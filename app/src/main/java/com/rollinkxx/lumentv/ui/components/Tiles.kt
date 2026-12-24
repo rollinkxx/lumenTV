@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +51,7 @@ import androidx.tv.material3.Border as TvBorder
 import androidx.tv.material3.Card as TvCard
 import androidx.tv.material3.CardDefaults as TvCardDefaults
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.data.model.CategoryInfo
 import com.rollinkxx.lumentv.data.model.Channel
@@ -134,8 +136,14 @@ private fun ColumnScope.ChannelTileContent(
                         fontSize = if (isTv) 24.sp else 18.sp,
                     )
                 } else {
+                    val context = LocalContext.current
+                    val logoSize = if (isTv) 164 else 120
                     AsyncImage(
-                        model = channel.logo,
+                        model = ImageRequest.Builder(context)
+                            .data(channel.logo)
+                            .size(logoSize)
+                            .crossfade(true)
+                            .build(),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize().padding(if (isTv) 12.dp else 9.dp),

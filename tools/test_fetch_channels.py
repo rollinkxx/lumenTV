@@ -238,6 +238,33 @@ class ApplyHealthTest(unittest.TestCase):
         self.assertEqual("unknown", channel["streams"][0]["health"])
 
 
+class CarryOverTest(unittest.TestCase):
+    def test_keeps_missing_channels_and_clears_health(self):
+        channels = [{"id": "keep", "name": "Keep", "streams": [{"url": "https://e/a.m3u8"}]}]
+        previous = {
+            "channels": [
+                {"id": "keep", "name": "Keep", "streams": [{"url": "https://e/old.m3u8"}]},
+                {
+                    "id": "dropped",
+                    "name": "Dropped",
+                    "health": "ok",
+                    "streams": [
+                        {"url": "https://e/b.m3u8", "health": "ok", "latencyMs": 12,
+                         "verifiedAt": "2026-12-24T00:00:00Z"}
+                    ],
+                },
+                {"id": "empty", "name": "Empty", "streams": []},
+            ]
+        }
+        carried = fc.carry_over_channels(channels, previous)
+        self.assertEqual(1, carried)
+        self.assertEqual(["keep", "dropped"], [channel["id"] for channel in channels])
+        added = channels[1]
+        self.assertEqual("unknown", added["health"])
+        self.assertNotIn("health", added["streams"][0])
+        self.assertNotIn("latencyMs", added["streams"][0])
+
+
 class WriteCatalogTest(unittest.TestCase):
     def test_gzip_output_is_deterministic_and_round_trips(self):
         import gzip

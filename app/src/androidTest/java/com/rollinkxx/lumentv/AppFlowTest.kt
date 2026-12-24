@@ -30,6 +30,7 @@ class AppFlowTest {
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(TestTags.HOME_INDONESIA).assertExists()
         captureScreenshot("01-home")
 
         // Semantics click works on TV remotes as well as touch screens.

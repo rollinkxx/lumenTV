@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -155,5 +156,59 @@ fun VerticalLevelSlider(
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp),
         )
+    }
+}
+
+enum class LevelKind { Brightness, Volume }
+
+data class LevelIndicator(val kind: LevelKind, val value: Float)
+
+/**
+ * Small transient overlay shown while a vertical gesture changes brightness
+ * or volume. It disappears a couple of seconds after the finger is lifted.
+ */
+@Composable
+fun PlayerLevelIndicator(
+    kind: LevelKind,
+    value: Float,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = value.coerceIn(0f, 1f)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xB3000000))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(modifier = Modifier.size(26.dp)) {
+            if (kind == LevelKind.Brightness) {
+                BrightnessGlyph(tint = LumenColors.Gold, modifier = Modifier.fillMaxSize())
+            } else {
+                VolumeGlyph(level = clamped, tint = LumenColors.Gold, modifier = Modifier.fillMaxSize())
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${(clamped * 100).roundToInt()}%",
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .width(72.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0x55FFFFFF)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .background(LumenColors.Gold),
+            )
+        }
     }
 }

@@ -15,7 +15,7 @@ Peta direktori:
 
 | Path | Isi |
 | --- | --- |
-| `app/src/main/assets/channels.json` | katalog hasil generate, 11.724 channel / 16.020 stream / 7.543 terverifikasi |
+| `app/src/main/assets/channels.json.gzip` | katalog hasil generate (gzip deterministik), 11.789 channel / 15.873 stream / 7.636 terverifikasi |
 | `tools/check_streams.py` | probe setiap stream sampai ada media yang bisa diunduh, output `build/health.json` |
 | `tools/test_fetch_channels.py` | unit test Python untuk parsing M3U, dedupe, dan penerapan health |
 | `.github/workflows/stream-health.yml` | probe 4 shard mingguan/manual, artifact health |
@@ -62,30 +62,46 @@ Aturan tetap dari pemilik repo:
   dan `sdk.dir=/opt/android-sdk` di `local.properties`. `assembleDebug`,
   `testDebugUnitTest`, `lintDebug`, dan `assembleDebugAndroidTest` sudah terbukti lulus
   lokal setelah pemasangan itu. Gate akhir tetap run GitHub Actions.
-- Health run terakhir 24 Desember 2026 (run id 51624635615, head 38fae8c) memeriksa
-  11.724 channel: 7.543 ok, 4.181 fail, shard terlama 277,0 detik dengan 64 thread.
-  Kegagalan terbanyak: playlist 1544, transport 1360, variant 915, segmen 298, manifest 46.
-  Run sebelumnya (51613670949) memberi 7.581 ok dengan shard terlama 736,9 detik; angka
-  berubah antar-run karena jaringan, jadi katalog harus memakai laporan run yang dipilih.
+- Health run terakhir 24 Desember 2026 (run id 51660355983) memeriksa 11.789 channel:
+  7.636 ok, 4.153 fail, shard terlama 738,2 detik dengan 64 thread. Kegagalan terbanyak:
+  playlist 1558, transport 1367, variant 880, segmen 283, manifest 46. Run ini memakai
+  katalog kandidat `tools/probe-catalog.json.gz` (lalu dihapus dari PR) dan mengembalikan
+  68 channel Indonesia ok dari 151, termasuk 21 feed TVRI daerah.
+- Run sebelumnya 51624635615 memeriksa 11.724 channel dengan 7.543 ok (shard 277,0 detik).
+  Angka berubah antar-run karena jaringan, jadi katalog harus memakai laporan run yang
+  dipilih dan channel yang hilang dari API dibawa lewat `--carry-over` supaya katalog tidak
+  menyusut.
 - Probe dan pemutaran nyata bergantung pada jaringan runner GitHub (AS). Satu channel bisa
   `ok` di probe lalu gagal diputar, atau sebaliknya.
 - `workflow_dispatch` lewat `gh workflow run` gagal 404 bila file workflow belum ada di
   branch default. Saat mengembangkan workflow baru, tambahkan trigger `push` sementara ke
   branch kerja, jalankan, lalu hapus trigger itu sebelum merge.
-- Stream terverifikasi per sumber pada run 51624635615: iptv-org 6.840 dari 10.183
-  channel, free-tv 549 dari 1.049, guovin 154 dari 492.
-- Regenerasi katalog deterministik bila `--snapshot-dir` dan laporan health yang sama
-  dipakai: dua kali `fetch_channels.py --snapshot-dir ... --health ...` menghasilkan byte
-  identik (`cmp` lulus).
-- Player tidak memaksa landscape di HP; `PlayerActivity` hanya menyetel
-  `SCREEN_ORIENTATION_SENSOR_LANDSCAPE` bila `DeviceMode.isTelevision`. Manifest tetap
-  menyimpan `configChanges`, jadi rotasi tidak membuat ulang activity. Kecerahan window
-  dikembalikan ke `BRIGHTNESS_OVERRIDE_NONE` di `onDestroy`.
-- Kontrol player memakai overlay yang hilang otomatis setelah 4 detik. Overlay memakai scrim
-  gradien penuh layar, dan slider kecerahan/volume berada di panel translusen 64 dp (78 dp di
-  TV) dengan margin 20/32 dp supaya label tidak terpotong. Slider menangani sentuh dan D-pad.
-  Test PiP memakai tombol bila fitur tersedia; test Home auto-enter hanya dijalankan di HP
-  karena tombol Home TV milik launcher.
+- Stream terverifikasi per sumber pada run 51660355983: iptv-org 6.922 dari 10.220
+  channel, free-tv 546 dari 1.055, guovin 147 dari 492, indoiptv 21 dari 21,
+  iptv-org-id 0 dari 1.
+- Regenerasi katalog deterministik bila `--snapshot-dir`, `--carry-over`, dan laporan
+  health yang sama dipakai: dua kali `fetch_channels.py` menghasilkan byte identik
+  (`cmp` lulus).
+- aapt2/AGP otomatis mendekompres aset yang namanya berakhiran `.gz` saat
+  `mergeReleaseAssets` (terbukti: `channels.json.gz` menjadi `channels.json`, sedangkan
+  `probe.txt.gzip` tetap utuh). Karena itu payload disimpan sebagai
+  `app/src/main/assets/channels.json.gzip`; `ChannelRepository` mendekompresnya sekali ke
+  `cacheDir/channels-v<versionCode>.json` lalu membaca cache itu pada buka berikutnya.
+- Rilis v1.3.0 memakai R8 (`isMinifyEnabled`, `isShrinkResources`). APK unsigned lokal
+  3.678.397 byte (baseline v1.2.0 11.778.569 byte), satu `classes.dex` 3.794.320 byte
+  (1.898.994 terkompresi) versus tiga dex 26.749.480 byte di baseline; aset katalog
+  997.267 byte. `CatalogFile$$serializer` masih ada di dex hasil R8. Dependensi langsung
+  yang dibuang: `androidx.compose.ui.tooling.preview` (tidak dipakai di kode utama).
+- Player di HP memakai `SCREEN_ORIENTATION_SENSOR`, jadi rotasi mengikuti sensor walau
+  rotasi otomatis sistem dimatikan; TV memakai `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`.
+  Manifest tetap menyimpan `configChanges`, jadi rotasi tidak membuat ulang activity.
+  Kecerahan window dikembalikan ke `BRIGHTNESS_OVERRIDE_NONE` di `onDestroy`.
+- Kontrol player memakai overlay yang hilang otomatis setelah 4 detik. Di HP tidak ada
+  slider/ikon permanen: gestur vertikal separuh kiri mengubah kecerahan, separuh kanan
+  volume, dengan indikator ikon/persentase/bar yang hilang setelah 2 detik. Di TV slider
+  tetap di panel translusen 78 dp dengan margin 32 dp dan menangani D-pad. Tap menampilkan
+  atau menyembunyikan kontrol di kedua layout. Test PiP memakai tombol bila fitur tersedia;
+  test Home auto-enter hanya dijalankan di HP karena tombol Home TV milik launcher.
 - PiP: `PlayerActivity` memakai `supportsPictureInPicture`, rasio 16:9, source rect hint
   dari `PlayerViewModel.videoSourceRectHint()`, `setAutoEnterEnabled(true)` di API 31+, dan
   `onUserLeaveHint` untuk API 24-30. Tombol Perkecil muncul di perangkat mana pun yang
@@ -110,8 +126,13 @@ Aturan tetap dari pemilik repo:
   jaringan emulator dan menulis `/sdcard/Download/lumentv/real-stream.json`; lulus bila
   minimal satu channel benar-benar siap. Ini satu-satunya test yang menyentuh internet.
 - URL sumber tambahan yang sudah dicek HTTP 200 dan isinya playlist: Free-TV
-  `raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8` dan Guovin
-  `raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u`.
+  `raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8`, Guovin
+  `raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u`, iptv-org Indonesia
+  `iptv-org.github.io/iptv/countries/id.m3u`, Free-TV Indonesia
+  `raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_indonesia.m3u8`, dan
+  indoiptv `raw.githubusercontent.com/nonton2020dirumah-gif/indoiptv/main/playlist.m3u`.
+  Playlist Free-TV Indonesia duplikat dengan bagian Indonesia playlist penuh, jadi tidak
+  menambah URL unik; `stream-health.yml` menerima input `catalog` dan `max-streams`.
 
 - Repo memakai objek git SHA-256. `git init` di runner masih SHA-1, jadi kedua workflow
   menjalankan `git config --global init.defaultObjectFormat sha256` sebelum checkout. Checkout

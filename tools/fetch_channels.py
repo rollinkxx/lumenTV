@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the LumenTV channel catalog from public playlist sources.
 
-The output is written to app/src/main/assets/channels.json in a compact,
+The output is written to app/src/main/assets/channels.json.gzip in a compact,
 stable order so that re-running the script against the same source snapshot
 produces a minimal diff.
 
@@ -34,7 +34,7 @@ from typing import Any, Iterable
 
 API_BASE = "https://iptv-org.github.io/api"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_OUTPUT = os.path.join(ROOT, "app", "src", "main", "assets", "channels.json.gz")
+DEFAULT_OUTPUT = os.path.join(ROOT, "app", "src", "main", "assets", "channels.json.gzip")
 
 # Only these container formats are supported by the player.
 VALID_SUFFIXES = (".m3u8", ".mpd", ".ts")
@@ -854,13 +854,13 @@ def carry_over_channels(
 
 
 def write_catalog(path: str, payload: str) -> None:
-    """Write the catalog, gzip-compressed when the path ends with .gz.
+    """Write the catalog, gzip-compressed when the path ends with .gz or .gzip.
 
     The gzip header keeps mtime 0 and no file name so two runs with the same
     inputs produce identical bytes.
     """
     data = payload.encode("utf-8")
-    if not path.endswith(".gz"):
+    if not path.endswith((".gz", ".gzip")):
         with open(path, "wb") as handle:
             handle.write(data)
         return
@@ -983,7 +983,7 @@ def main() -> int:
     if args.carry_over:
         with open(args.carry_over, "rb") as handle:
             raw = handle.read()
-        if args.carry_over.endswith(".gz"):
+        if args.carry_over.endswith((".gz", ".gzip")):
             raw = gzip.decompress(raw)
         carry_info = carry_over_channels(catalog["channels"], json.loads(raw.decode("utf-8")))
 

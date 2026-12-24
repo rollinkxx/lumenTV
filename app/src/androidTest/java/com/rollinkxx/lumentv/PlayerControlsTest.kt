@@ -6,15 +6,20 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import com.rollinkxx.lumentv.core.DeviceMode
 import com.rollinkxx.lumentv.core.TestTags
 import java.io.File
@@ -32,24 +37,35 @@ class PlayerControlsTest {
     val composeRule = createEmptyComposeRule()
 
     @Test
-    fun controlsExposeBrightnessAndVolumeSlidersThenAutoHide() {
+    fun controlsExposeSlidersOnTelevisionAndAutoHideEverywhere() {
         launchPlayer().use { scenario ->
             composeRule.waitUntil(timeoutMillis = 20_000) {
-                composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
-                    .fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
+                    .fetchSemanticsNodes().isNotEmpty() ||
+                    composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                        .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag(TestTags.BRIGHTNESS_SLIDER).assertExists()
-            composeRule.onNodeWithTag(TestTags.VOLUME_SLIDER).assertExists()
+            var isTv = false
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (isTv) {
+                composeRule.onNodeWithTag(TestTags.BRIGHTNESS_SLIDER).assertExists()
+                composeRule.onNodeWithTag(TestTags.VOLUME_SLIDER).assertExists()
+            } else {
+                // The phone player has no always-visible icons or sliders.
+                composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER).assertCountEquals(0)
+                composeRule.onAllNodesWithTag(TestTags.VOLUME_SLIDER).assertCountEquals(0)
+                composeRule.onNodeWithTag(TestTags.PLAYER_GESTURE).assertExists()
+            }
             composeRule.onNodeWithTag(TestTags.PLAYER_CONTROLS).assertExists()
             waitForReady(scenario)
-            if (composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+            if (composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
                     .fetchSemanticsNodes().isEmpty()
             ) {
                 InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
                     "input keyevent 23",
                 ).close()
                 composeRule.waitUntil(timeoutMillis = 10_000) {
-                    composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                    composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
             }
@@ -58,11 +74,147 @@ class PlayerControlsTest {
             captureScreenshot("05-player-controls")
 
             composeRule.waitUntil(timeoutMillis = 20_000) {
-                composeRule.onAllNodesWithTag(TestTags.BRIGHTNESS_SLIDER)
+                composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
                     .fetchSemanticsNodes().isEmpty()
             }
-            composeRule.onAllNodesWithTag(TestTags.VOLUME_SLIDER).assertCountEquals(0)
             assertNotEquals(Lifecycle.State.DESTROYED, scenario.state)
+        }
+    }
+
+    @Test
+    fun verticalGesturesChangeBrightnessAndVolumeAndIndicatorHides() {
+        launchPlayer().use { scenario ->
+            var isTv = false
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (isTv) return@use
+
+            waitForReady(scenario)
+            var brightnessBefore = -1f
+            var volumeBefore = -1
+            var maxVolume = 1
+            scenario.onActivity { activity ->
+                brightnessBefore = activity.window.attributes.screenBrightness
+                val manager = activity.getSystemService(android.content.Context.AUDIO_SERVICE)
+                    as android.media.AudioManager
+                maxVolume = manager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                manager.setStreamVolume(
+                    android.media.AudioManager.STREAM_MUSIC,
+                    maxVolume / 2,
+                    0,
+                )
+                volumeBefore = manager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            }
+            // Hide the controls so the gesture layer receives the swipe.
+            composeRule.onNodeWithTag(TestTags.PLAYER_GESTURE).performTouchInput {
+                click(Offset(width * 0.5f, height * 0.5f))
+            }
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
+                    .fetchSemanticsNodes().isEmpty()
+            }
+            captureScreenshot("12-phone-gesture-before")
+
+            composeRule.onNodeWithTag(TestTags.PLAYER_GESTURE).performTouchInput {
+                swipe(
+                    start = Offset(width * 0.25f, height * 0.85f),
+                    end = Offset(width * 0.25f, height * 0.15f),
+                    durationMillis = 300,
+                )
+            }
+            composeRule.waitUntil(timeoutMillis = 3_000) {
+                composeRule.onAllNodesWithTag(TestTags.GESTURE_INDICATOR)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            captureScreenshot("13-phone-gesture-brightness")
+
+            var brightnessAfter = -1f
+            scenario.onActivity { activity ->
+                brightnessAfter = activity.window.attributes.screenBrightness
+            }
+            assertTrue(
+                "gestur kecerahan tidak menaikkan nilai ($brightnessBefore -> $brightnessAfter)",
+                brightnessAfter > 0.5f,
+            )
+
+            composeRule.waitUntil(timeoutMillis = 6_000) {
+                composeRule.onAllNodesWithTag(TestTags.GESTURE_INDICATOR)
+                    .fetchSemanticsNodes().isEmpty()
+            }
+
+            composeRule.onNodeWithTag(TestTags.PLAYER_GESTURE).performTouchInput {
+                swipe(
+                    start = Offset(width * 0.75f, height * 0.85f),
+                    end = Offset(width * 0.75f, height * 0.15f),
+                    durationMillis = 300,
+                )
+            }
+            composeRule.waitUntil(timeoutMillis = 3_000) {
+                composeRule.onAllNodesWithTag(TestTags.GESTURE_INDICATOR)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            captureScreenshot("14-phone-gesture-volume")
+            var volumeAfter = -1
+            scenario.onActivity { activity ->
+                val manager = activity.getSystemService(android.content.Context.AUDIO_SERVICE)
+                    as android.media.AudioManager
+                volumeAfter = manager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            }
+            assertTrue(
+                "gestur volume tidak menaikkan nilai ($volumeBefore -> $volumeAfter)",
+                volumeAfter > volumeBefore,
+            )
+            assertTrue("volume melebihi maksimum", volumeAfter <= maxVolume)
+            composeRule.waitUntil(timeoutMillis = 6_000) {
+                composeRule.onAllNodesWithTag(TestTags.GESTURE_INDICATOR)
+                    .fetchSemanticsNodes().isEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun phoneRotationFollowsSensorEvenWhenAutoRotateIsDisabled() {
+        var isTv = false
+        launchPlayer().use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.PLAYER_SURFACE)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (isTv) return@use
+
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val device = UiDevice.getInstance(instrumentation)
+            val previousAutoRotate = shell("settings get system accelerometer_rotation").trim()
+            try {
+                shell("settings put system accelerometer_rotation 0")
+                assertEquals(
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR,
+                    requestedOrientation(scenario),
+                )
+                device.setOrientationLeft()
+                waitForOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE)
+                captureScreenshot("15-phone-sensor-landscape")
+            } finally {
+                device.setOrientationNatural()
+                device.unfreezeRotation()
+                shell("settings put system accelerometer_rotation $previousAutoRotate")
+            }
+        }
+    }
+
+    private fun requestedOrientation(scenario: ActivityScenario<PlayerActivity>): Int {
+        var orientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        scenario.onActivity { activity -> orientation = activity.requestedOrientation }
+        return orientation
+    }
+
+    private fun shell(command: String): String {
+        val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand(command)
+        return descriptor.use {
+            java.io.FileInputStream(it.fileDescriptor).use { stream ->
+                stream.readBytes().decodeToString()
+            }
         }
     }
 

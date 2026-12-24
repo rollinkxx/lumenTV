@@ -115,6 +115,28 @@ fun HomeScreen(
                         onAll = { viewModel.setVerifiedOnly(false) },
                     )
                 }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "section-indonesia") {
+                    SectionHeader(text = stringResource(R.string.home_indonesia), isTv = isTv)
+                }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "indonesia-row") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag(TestTags.HOME_INDONESIA),
+                    ) {
+                        items(state.indonesia, key = { "indonesia-${it.id}" }) { channel ->
+                            ChannelTile(
+                                channel = channel,
+                                isTv = isTv,
+                                isFavorite = false,
+                                hasFailed = false,
+                                onClick = { onOpenChannel(channel) },
+                                modifier = Modifier
+                                    .width(if (isTv) 210.dp else 150.dp)
+                                    .testTag(TestTags.HOME_CHANNEL),
+                            )
+                        }
+                    }
+                }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "section-categories") {
                     SectionHeader(text = stringResource(R.string.home_categories), isTv = isTv)
                 }

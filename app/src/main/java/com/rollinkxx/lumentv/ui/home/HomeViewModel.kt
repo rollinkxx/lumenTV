@@ -28,6 +28,7 @@ data class HomeUiState(
     val verifiedOnly: Boolean = true,
     val featured: List<Channel> = emptyList(),
     val featuredCount: Int = 0,
+    val indonesia: List<Channel> = emptyList(),
 )
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
@@ -62,7 +63,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                             isLoading = false,
                             hasError = false,
                             categories = loaded.categories,
-                            countries = loaded.countries,
+                            countries = prioritizeCountries(loaded.countries),
                             totalChannels = loaded.channels.size,
                             verifiedChannels = loaded.verifiedChannels.size,
                         )
@@ -85,20 +86,39 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val loaded = catalog ?: return
         val verifiedOnly = _state.value.verifiedOnly
         viewModelScope.launch {
-            val (featured, count) = withContext(Dispatchers.Default) {
+            val (featured, count, indonesia) = withContext(Dispatchers.Default) {
                 val pool = ChannelFilters.apply(loaded.channels, verifiedOnly)
                 val ordered = if (verifiedOnly) {
                     pool
                 } else {
                     pool.sortedWith(compareByDescending<Channel> { it.isVerified })
                 }
-                ordered.take(FEATURED_LIMIT) to pool.size
+                val local = ChannelFilters.apply(loaded.inCountry(INDONESIA), verifiedOnly)
+                val localOrdered = if (verifiedOnly) {
+                    local
+                } else {
+                    local.sortedWith(compareByDescending<Channel> { it.isVerified })
+                }
+                Triple(
+                    ordered.take(FEATURED_LIMIT),
+                    pool.size,
+                    localOrdered.take(INDONESIA_LIMIT),
+                )
             }
-            _state.update { it.copy(featured = featured, featuredCount = count) }
+            _state.update {
+                it.copy(featured = featured, featuredCount = count, indonesia = indonesia)
+            }
         }
     }
 
+    private fun prioritizeCountries(countries: List<CountryInfo>): List<CountryInfo> =
+        countries.sortedWith(
+            compareBy({ it.code != INDONESIA }, { -it.count }, { it.name.lowercase() }),
+        )
+
     private companion object {
         const val FEATURED_LIMIT = 30
+        const val INDONESIA_LIMIT = 14
+        const val INDONESIA = "ID"
     }
 }
