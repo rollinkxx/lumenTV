@@ -152,8 +152,10 @@ Aturan tetap dari pemilik repo:
   overlay wajib `matchParentSize`). Di HP hero bukan lagi blok tetap: pil cari, pill
   statistik ringkas `home_hero_stats_compact`, dan pil Semua/Favorit/Riwayat/Kategori/Cari
   menjadi item pertama daftar (tag `HOME_HERO`, `HOME_ACTIONS`,
-  `HOME_ACTION_CATEGORIES`), lalu section Indonesia/kategori/negara, lalu baris channel,
-  dan tombol "Muat ulang playlist" (`RELOAD_PLAYLIST`) sebagai footer tetap.
+  `HOME_ACTION_CATEGORIES`) lewat `leadingContentFirst = true`, lalu chip filter, lalu baris
+  channel, dan tombol "Muat ulang playlist" (`RELOAD_PLAYLIST`) sebagai footer tetap. Strip
+  Indonesia/kategori/negara hanya ada di TV; di HP kategori dan negara dibuka dari dialog,
+  jadi `AppFlowTest` membuka kategori lewat `HOME_ACTION_CATEGORIES` pada AVD HP.
 - Dialog 2.1.0: Pilih Kategori dan Pilih Negara memakai `PickerDialog` (Dialog tanpa
   platform default width, panel #0F1E2E sudut 24 dp, judul 24 sp bold, baris 72 dp dengan
   pil jumlah #0E7490, baris terpilih #1D4ED8 + garis 2 dp #3B82F6, footer logo + Batal).

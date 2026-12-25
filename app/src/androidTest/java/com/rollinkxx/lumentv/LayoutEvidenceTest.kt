@@ -187,7 +187,11 @@ class LayoutEvidenceTest {
             }
             // The preselected row is the first channel with feed variants, which can
             // sit below the fold on a 540 dp tall TV screen.
-            composeRule.onNodeWithTag(TestTags.HOME_DRAWER_LIST).performScrollToNode(
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_DRAWER_LIST)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onAllNodesWithTag(TestTags.HOME_DRAWER_LIST)[0].performScrollToNode(
                 hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
             )
             val root = composeRule.onRoot().getUnclippedBoundsInRoot()
@@ -221,7 +225,11 @@ class LayoutEvidenceTest {
             val selectedRows = composeRule.onAllNodes(
                 hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
             ).fetchSemanticsNodes()
-            assertEquals("harus ada tepat satu baris terpilih", 1, selectedRows.size)
+            assertTrue("tidak ada baris terpilih di drawer", selectedRows.isNotEmpty())
+            assertTrue(
+                "baris terpilih lebih dari satu di satu drawer",
+                selectedRows.size == 1,
+            )
             captureScreenshot("25-tv-drawer-left")
         }
     }
@@ -243,9 +251,6 @@ class LayoutEvidenceTest {
                 composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL_ACTIVE)
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag(TestTags.HOME_DRAWER_LIST).performScrollToNode(
-                hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
-            )
             val active = composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL_ACTIVE)
                 .fetchSemanticsNodes().size
             val inactive = composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL)
@@ -269,7 +274,7 @@ class LayoutEvidenceTest {
             scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
             if (isTv) return@use
             composeRule.waitUntil(timeoutMillis = 90_000) {
-                composeRule.onAllNodesWithTag(TestTags.CHANNEL_GRID)
+                composeRule.onAllNodesWithTag(TestTags.HOME_GRID)
                     .fetchSemanticsNodes().isNotEmpty()
             }
             val root = composeRule.onRoot().getUnclippedBoundsInRoot()
@@ -304,7 +309,7 @@ class LayoutEvidenceTest {
             scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
             if (isTv) return@use
             composeRule.waitUntil(timeoutMillis = 90_000) {
-                composeRule.onAllNodesWithTag(TestTags.CHANNEL_GRID)
+                composeRule.onAllNodesWithTag(TestTags.HOME_GRID)
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitUntil(timeoutMillis = 30_000) {

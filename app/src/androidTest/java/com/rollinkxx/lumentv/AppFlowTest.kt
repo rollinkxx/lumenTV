@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.rollinkxx.lumentv.core.DeviceMode
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.rollinkxx.lumentv.core.TestTags
@@ -44,36 +45,43 @@ class AppFlowTest {
 
     @Test(timeout = 180_000)
     fun homeCategoriesOpenChannelListAndBackToHome() {
+        val isTv = isTelevision()
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag(TestTags.HOME_GRID)
-            .performScrollToNode(hasTestTag(TestTags.HOME_INDONESIA))
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithTag(TestTags.HOME_INDONESIA).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("RCTI").fetchSemanticsNodes().isNotEmpty()
-        }
-        val badgeCount = composeRule.onAllNodesWithTag(
-            TestTags.GEO_BADGE,
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes().size +
-            composeRule.onAllNodesWithTag(
-                TestTags.VERIFIED_BADGE,
+        if (isTv) {
+            // The TV home keeps the section strips behind the drawer.
+            composeRule.onNodeWithTag(TestTags.HOME_GRID)
+                .performScrollToNode(hasTestTag(TestTags.HOME_INDONESIA))
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_INDONESIA).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithText("RCTI").fetchSemanticsNodes().isNotEmpty()
+            }
+            val badgeCount = composeRule.onAllNodesWithTag(
+                TestTags.GEO_BADGE,
                 useUnmergedTree = true,
-            ).fetchSemanticsNodes().size
-        assertTrue("section Indonesia tanpa badge status", badgeCount > 0)
-        captureScreenshot("01-home")
-        composeRule.onNodeWithTag(TestTags.HOME_GRID)
-            .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
+            ).fetchSemanticsNodes().size +
+                composeRule.onAllNodesWithTag(
+                    TestTags.VERIFIED_BADGE,
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes().size
+            assertTrue("section Indonesia tanpa badge status", badgeCount > 0)
         }
-
-        // Semantics click works on TV remotes as well as touch screens.
-        composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
-            .performSemanticsAction(SemanticsActions.OnClick)
+        captureScreenshot("01-home")
+        if (isTv) {
+            composeRule.onNodeWithTag(TestTags.HOME_GRID)
+                .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
+            }
+            // Semantics click works on TV remotes as well as touch screens.
+            composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
+                .performSemanticsAction(SemanticsActions.OnClick)
+        } else {
+            openFirstCategoryFromThePicker()
+        }
 
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CHANNEL_GRID).fetchSemanticsNodes().isNotEmpty()
@@ -107,16 +115,21 @@ class AppFlowTest {
 
     @Test(timeout = 180_000)
     fun channelTileOpensThePlayer() {
+        val isTv = isTelevision()
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag(TestTags.HOME_GRID)
-            .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
+        if (isTv) {
+            composeRule.onNodeWithTag(TestTags.HOME_GRID)
+                .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
+                .performSemanticsAction(SemanticsActions.OnClick)
+        } else {
+            openFirstCategoryFromThePicker()
         }
-        composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
-            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE).fetchSemanticsNodes().isNotEmpty()
         }
@@ -136,6 +149,30 @@ class AppFlowTest {
         captureScreenshot("07-player-from-home")
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync { player?.finish() }
+    }
+
+    /** Phone home has no section strips, so categories open from the picker dialog. */
+    private fun openFirstCategoryFromThePicker() {
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(TestTags.HOME_ACTION_CATEGORIES)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(TestTags.HOME_ACTION_CATEGORIES)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun isTelevision(): Boolean {
+        var isTv = false
+        composeRule.activityRule.scenario.onActivity { activity ->
+            isTv = DeviceMode.isTelevision(activity)
+        }
+        return isTv
     }
 
     private fun currentActivity(): Activity? {

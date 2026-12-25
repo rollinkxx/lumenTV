@@ -374,6 +374,7 @@ fun BrowsePanel(
     onBack: (() -> Unit)? = null,
     channelsLabel: String? = null,
     leadingContent: (LazyListScope.() -> Unit)? = null,
+    leadingContentFirst: Boolean = false,
 ) {
     var liveOnly by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf<String?>(null) }
@@ -477,6 +478,7 @@ fun BrowsePanel(
                         .fillMaxSize()
                         .then(if (listTag != null) Modifier.testTag(listTag) else Modifier),
                 ) {
+                    if (leadingContentFirst && leadingContent != null) leadingContent()
                     item(key = "pills") { FilterPills(filter, onFilter, isTv) }
                     item(key = "live") { LiveToggle(liveOnly) { liveOnly = it } }
                     if (favorites.isNotEmpty()) {
@@ -506,7 +508,7 @@ fun BrowsePanel(
                             )
                         }
                     }
-                    if (leadingContent != null) leadingContent()
+                    if (!leadingContentFirst && leadingContent != null) leadingContent()
                     if (!channelsLabel.isNullOrBlank()) {
                         item(key = "channels-label") {
                             SectionLabel(

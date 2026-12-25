@@ -40,8 +40,10 @@ penuh. Pemutar tetap penuh layar dengan bar atas dan bar bawah seperti versi seb
   #1D4ED8 dengan garis tepi 2 dp #3B82F6. Katalog tidak memuat EPG, jadi subjudul berisi
   negara dan kategori channel, bukan judul acara.
 - HP: header yang sama (logo, pil negara, tombol daya) di atas daftar channel layar penuh
-  tanpa rel ikon, pil pencarian, pil aksi Semua/Favorit/Riwayat/Kategori/Cari, lalu tombol
-  "Muat ulang playlist" selebar layar di bawah daftar.
+  tanpa rel ikon. Isi daftar diawali pil pencarian, pil statistik ringkas, dan pil aksi
+  Semua/Favorit/Riwayat/Kategori/Cari, lalu baris channel; strip Indonesia/kategori/negara
+  tidak dipakai di HP karena keduanya dibuka dari dialog Pilih Kategori dan Pilih Negara.
+  Tombol "Muat ulang playlist" selebar layar menjadi footer tetap di bawah daftar.
 - Dialog Pilih Kategori: panel #0F1E2E bersudut 24 dp, judul 24 sp bold, baris 72 dp
   dengan nama kategori 20 sp dan pil jumlah (#0E7490, teks putih 14 sp), baris terpilih
   berlatar #1D4ED8 dengan garis tepi 2 dp #3B82F6, footer berisi logo di kiri dan tombol

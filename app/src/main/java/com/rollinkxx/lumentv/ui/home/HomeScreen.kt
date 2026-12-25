@@ -191,6 +191,7 @@ fun HomeScreen(
                 listTag = TestTags.HOME_GRID,
                 rowTag = TestTags.HOME_CHANNEL,
                 channelsLabel = stringResource(R.string.home_featured),
+                leadingContentFirst = true,
                 leadingContent = {
                     phoneHeroItems(
                         state = state,
@@ -199,13 +200,6 @@ fun HomeScreen(
                         onOpenFavorites = onOpenFavorites,
                         onOpenHistory = onOpenHistory,
                         onOpenCategoryPicker = onOpenCategoryPicker,
-                    )
-                    homeSections(
-                        state = state,
-                        isTv = false,
-                        onOpenCategory = onOpenCategory,
-                        onOpenCountry = onOpenCountry,
-                        onOpenChannel = onOpenChannel,
                     )
                 },
             )
