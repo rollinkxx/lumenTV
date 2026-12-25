@@ -87,19 +87,14 @@
 
     <string name="rail_search">Cari</string>
     <string name="rail_reload">Muat ulang</string>
-    <string name="rail_reload_short">Muat</string>
     <string name="rail_categories">Kategori</string>
     <string name="rail_favorites">Favorit</string>
     <string name="rail_settings">Pengaturan</string>
-    <string name="rail_settings_short">Setelan</string>
     <string name="rail_info">Info</string>
-    <string name="rail_exit">Keluar</string>
 
-    <string name="header_categories">Kategori</string>
     <string name="header_power">Matikan aplikasi</string>
     <string name="header_country">Pilih negara</string>
     <string name="country_default">Indonesia</string>
-    <string name="header_clock_description">Jam digital</string>
 
     <string name="filter_live">Acara live</string>
     <string name="filter_live_hint">Hanya channel dengan stream ok saat probe</string>

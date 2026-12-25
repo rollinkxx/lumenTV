@@ -60,21 +60,60 @@ Aturan tetap dari pemilik repo:
   4.145.968 byte, satu `classes.dex` 4.177.424 byte (terkompresi 1.981 byte di zip karena
   R8), dan aset `channels.json.gzip` 1.191.071 byte; total isi zip 6.204.202 byte, masih di
   bawah batas 8 MB.
-- Tata letak 2.0.0: `ui/browse/BrowsePanel.kt` adalah satu-satunya permukaan daftar channel.
-  Di TV dipakai sebagai drawer kanan 330 dp dengan rel ikon 52 dp (header logo, tombol
-  kategori/cari/favorit/pengaturan/daya 34 dp, jam digital); di HP panel yang sama menjadi
-  layar penuh tanpa rel. `HomeScreen` di TV menampilkan hero + grid kiri dan drawer terbuka
-  secara bawaan (bisa ditutup lewat tombol di hero), di HP hero + panel penuh.
-  `ChannelListScreen` memakai panel yang sama (TV: panel 330 dp di kanan, HP: layar penuh).
+- v2.1.0 memakai versionCode 8 dan versionName 2.1.0. APK release unsigned lokal
+  4.167.116 byte, masih di bawah batas 8 MB; angka APK bertanda tangan ada di artifact CI
+  `lumentv-release-apk`.
+- Tata letak 2.1.0 (menggantikan drawer kanan 330 dp di 2.0.0): `ui/browse/BrowsePanel.kt`
+  tetap satu-satunya permukaan daftar channel. Di TV panel menjadi drawer mengambang di
+  KIRI lewat `Modifier.floatingDrawer()` (`ui/browse/BrowseMetrics.kt`): padding 16 dp,
+  lebar 0,47 x (layar - 32 dp), tinggi penuh, sudut 24 dp, latar #0F1E2E. Beranda (hero +
+  grid) tetap selebar layar di belakangnya sehingga terlihat di sisi kanan drawer. Di HP
+  panel mengisi layar penuh tanpa rel, tanpa sudut, dan tanpa efek mengambang.
+  `HomeScreen` TV membuka drawer secara bawaan; fokus awal TV diarahkan ke pil negara
+  header (`initialFocusRequester`), bukan ke kolom cari hero yang tertutup drawer.
+  `ChannelListScreen` TV menaruh panel yang sama di kiri dan blok info 420 dp (logo, judul,
+  statistik, hint, hapus riwayat) di kanan.
+- Header drawer 2.1.0: tinggi 96 dp, latar #0E1B2A, logo 36 dp, pil negara 56 dp sudut
+  28 dp (#0FA3D9, teks 18 sp + chevron) yang membuka dialog Pilih Negara, tombol daya bulat
+  56 dp #E23B3B, dan tombol kembali 38 dp bila route punya back. Judul dan subjudul tidak
+  lagi di header: `PanelCaption` di bawah baris pil varian menandai `BROWSE_TITLE` dan
+  `BROWSE_SUBTITLE` supaya `LayoutEvidenceTest` tetap mengunci teks persis.
+- Baris pil varian feed ada di bawah header: tinggi pil 56 dp, sudut 12 dp, aktif #0FA3D9,
+  lain #16283C bergaris 1 dp #1E3A5F, tag `VARIANT_ROW`, `VARIANT_PILL`,
+  `VARIANT_PILL_ACTIVE`. `channelVariants()` (`ui/browse/ChannelVariants.kt`) menurunkan
+  varian dari stream channel: feed pertama memakai nama channel, feed berikut label
+  kualitas uppercase atau "V<n>" karena katalog tidak punya nama varian seperti "V+".
+  Memilih pil memanggil `PlayerActivity.intent(context, channel, streamIndex)` dan
+  `PlayerViewModel(preferredStreamIndex)` menaikkan stream itu ke depan, menang atas
+  ingatan stream terakhir.
+- Baris channel 2.1.0: tinggi 88 dp, latar #122131, sudut 12 dp, jarak 8 dp, padding
+  12 dp, logo 64 dp berlatar putih sudut 12 dp, nama 20 sp bold, pil "N server" #0E7490
+  (12 sp), subjudul miring 14 sp #94A3B8, chevron 16 dp #64748B. Subjudul berisi negara
+  dan kategori karena katalog tidak punya EPG. Baris terpilih memakai latar #1D4ED8,
+  garis tepi 2 dp #3B82F6, dan `semantics { selected = true }`. Baris terpilih bawaan =
+  channel yang sedang diputar bila ada, jika tidak channel pertama yang punya lebih dari
+  satu stream (supaya baris pil varian tidak kosong), jika tidak channel pertama.
+  `HOME_DRAWER_LIST` memasang tag pada LazyColumn drawer TV agar test bisa
+  `performScrollToNode` ke baris terpilih yang bisa berada di bawah lipatan layar 540 dp.
+- Palet 2.1.0 di `ui/theme/Theme.kt`: latar #0B1626, panel #0F1E2E, header #0E1B2A, baris
+  #122131, garis #1E3A5F, primary/cyan #0FA3D9, biru pilih #1D4ED8, garis pilih #3B82F6,
+  teal #0E7490, merah daya #E23B3B, teks sekunder #94A3B8, chevron #64748B.
+  `LumenShapes.Drawer` 24 dp dan `LumenShapes.VariantPill` 12 dp.
 - Tag uji yang dipakai bersama tetap satu per layar: pil `FILTER_*` hanya ada di panel
   (TV beranda: panel drawer; HP: panel penuh; layar daftar: panel), sehingga
   `onNodeWithTag(FILTER_INDONESIA)` tidak pernah menemukan dua node. `CHANNEL_GRID` dan
   `CHANNEL_TILE` dipasang pada LazyColumn dan ChannelRow di panel, baik TV maupun HP.
   `HOME_GRID` adalah LazyColumn kiri di TV dan LazyColumn panel di HP; `HOME_INDONESIA`
-  adalah LazyRow kartu channel di dalamnya.
-- Tag baru: `HOME_DRAWER`, `DRAWER_CLOSE`, `SPLASH`, `PLAYER_TOP_BAR`, `PLAYER_BOTTOM_BAR`,
-  `PLAYER_BADGE`, `PLAYER_LOCK`, `PLAYER_UNLOCK`, `PLAYER_PLAYLIST`, `PLAYER_NEXT_CHANNEL`,
-  `CHANNEL_ROW`.
+  adalah LazyRow kartu channel di dalamnya. Di beranda TV baris drawer memakai tag
+  `HOME_CHANNEL` yang sama dengan kartu hero; yang membedakan baris terpilih adalah
+  properti semantik `selected`.
+- Tag baru 2.0.0: `HOME_DRAWER`, `DRAWER_CLOSE`, `SPLASH`, `PLAYER_TOP_BAR`,
+  `PLAYER_BOTTOM_BAR`, `PLAYER_BADGE`, `PLAYER_LOCK`, `PLAYER_UNLOCK`, `PLAYER_PLAYLIST`,
+  `PLAYER_NEXT_CHANNEL`, `CHANNEL_ROW`. Tag baru 2.1.0: `HOME_DRAWER_LIST`, `COUNTRY_PILL`,
+  `POWER_BUTTON`, `VARIANT_ROW`, `VARIANT_PILL`, `VARIANT_PILL_ACTIVE`, `RELOAD_PLAYLIST`,
+  `HOME_ACTIONS`, `HOME_ACTION_CATEGORIES`, `CATEGORY_DIALOG`, `CATEGORY_DIALOG_TITLE`,
+  `CATEGORY_DIALOG_ROW`, `COUNTRY_DIALOG`, `COUNTRY_DIALOG_TITLE`, `COUNTRY_DIALOG_ROW`,
+  `DIALOG_CANCEL`.
 - Splash aktif di `LumenRoot` (bukan di MainActivity): katalog dibaca selama splash dengan
   durasi minimal 2.000 ms, status koneksi dari `ConnectivityManager`, versi dari
   PackageManager (`AppInfo`). MainActivity hanya memanggil `LumenTheme { LumenRoot(isTv) }`.
@@ -95,29 +134,32 @@ Aturan tetap dari pemilik repo:
   `https://api.github.com/repos/rollinkxx/lumenTV/releases/latest`), konfirmasi keluar, dan
   pembaruan tersedia. Tombol Back di route `home` membuka konfirmasi keluar; route lain
   memakai popBackStack biasa.
-- Header drawer 2.0.0 memakai dua baris: baris 1 logo + judul + jam, baris 2 tombol aksi
-  34 dp. `BrowseHeader` menandai judul dengan `BROWSE_TITLE` dan subjudul dengan
-  `BROWSE_SUBTITLE`; `BrowseRail` menandai tiap item dengan `BROWSE_RAIL_ITEM` dan hanya
-  merender label bila `showLabels = true` (default false, jadi rel TV hanya ikon 22 dp dengan
-  content description). Angka panjang diringkas oleh `compactChannelCount` ("13,5 rb
-  channel"); subjudul daftar HP memakai `list_stats` pada 9 sp. `BrowseHeaderLayoutTest`
-  merender header pada 330, 360, 411, dan 960 dp serta memastikan `hasVisualOverflow` false
-  untuk judul dan subjudul, jumlah node `BROWSE_TITLE` tepat satu, teksnya persis nama
-  kategori, dan rel tanpa label. Penting: `hasVisualOverflow` diambil dari callback
-  `onTextLayout` milik `Text` yang benar-benar dipakai menggambar (parameter
-  `onTitleLayout`/`onSubtitleLayout` di `BrowseHeader`), bukan dari snapshot semantik
-  `GetTextLayoutResult`. Snapshot semantik memberi positif palsu (teks "Daftar" dan "Umum"
-  dilaporkan overflow padahal tidak terpotong di screenshot), sehingga assertion overflow
-  tidak boleh memakai jalur itu. Kasus kontrol 200 karakter (`aDeliberatelyLongTitleIsReportedAsOverflowing`)
-  membuktikan deteksi tetap menandai teks yang benar-benar terpotong.
-  `LayoutEvidenceTest` hanya mengunci teks header persis (judul "Daftar" dan subjudul
-  "13,5 rb channel") di layar nyata; pengukuran overflow-nya ada di test komponen. Di artifact run 51771387816 judul daftar HP terbaca "Umum"
-  (satu teks), jadi laporan "Uumum" tidak bisa direproduksi; test baru mengunci teks persis
-  dan jumlah node.
-- Hero beranda 2.0.0 menaruh tagline di baris sendiri (bukan di kolom berbagi dengan pill
-  statistik). Pill statistik HP memakai `home_hero_stats_compact` ("13562 · 9421 ok · 1040
-  geo"); TV tetap memakai `home_hero_stats` penuh. Alasannya: pada 360 dp judul "LumenTV"
-  dan tagline sempat terpotong elipsis.
+- `BrowseHeaderLayoutTest` (2.1.0) merender `BrowseHeader` pada 360, 411, dan 960 dp serta
+  memastikan tinggi header 96 dp, pil negara 56 dp, tombol daya 56x56 dp, tombol daya tidak
+  keluar layar, pil tidak menabrak tombol daya, dan `hasVisualOverflow` false untuk teks pil
+  negara. Deteksi overflow tetap diambil dari callback `onTextLayout` milik `Text` yang
+  benar-benar menggambar (parameter `onCountryLayout`), bukan dari snapshot semantik
+  `GetTextLayoutResult` yang pernah memberi positif palsu. Kasus kontrol 200 karakter
+  (`aDeliberatelyLongCountryLabelIsReportedAsOverflowing`) membuktikan deteksi masih
+  menandai teks yang terpotong. Rel diuji berisi 6 tombol 38x38 dp tanpa label dengan
+  content description: cari, muat ulang, kategori, favorit, pengaturan, info.
+- `ChannelRowStyleTest` membuktikan warna baris terpilih dari piksel hasil
+  `captureToImage`: share warna #1D4ED8 di atas 40 persen, garis #3B82F6 ditemukan, baris
+  tanpa `selected` tidak memuat #1D4ED8 dan tetap #122131. Test ini juga mengunci tinggi
+  baris 88 dp dan teks pil "3 server".
+- Hero beranda TV 2.1.0 tetap menaruh tagline di baris sendiri dengan pill statistik
+  `home_hero_stats` penuh, plus pil aksi yang memudar di tepi kanan (`HOME_ACTIONS_FADE`,
+  overlay wajib `matchParentSize`). Di HP hero bukan lagi blok tetap: pil cari, pill
+  statistik ringkas `home_hero_stats_compact`, dan pil Semua/Favorit/Riwayat/Kategori/Cari
+  menjadi item pertama daftar (tag `HOME_HERO`, `HOME_ACTIONS`,
+  `HOME_ACTION_CATEGORIES`), lalu section Indonesia/kategori/negara, lalu baris channel,
+  dan tombol "Muat ulang playlist" (`RELOAD_PLAYLIST`) sebagai footer tetap.
+- Dialog 2.1.0: Pilih Kategori dan Pilih Negara memakai `PickerDialog` (Dialog tanpa
+  platform default width, panel #0F1E2E sudut 24 dp, judul 24 sp bold, baris 72 dp dengan
+  pil jumlah #0E7490, baris terpilih #1D4ED8 + garis 2 dp #3B82F6, footer logo + Batal).
+  Tag: `CATEGORY_DIALOG`, `CATEGORY_DIALOG_TITLE`, `CATEGORY_DIALOG_ROW`, `COUNTRY_DIALOG`,
+  `COUNTRY_DIALOG_ROW`, `DIALOG_CANCEL`. Dialog tentang, pengaturan, keluar, dan pembaruan
+  tetap `AlertDialog`.
 - `run-instrumented-tests.sh` (AVD HP saja) memeriksa fokus jendela dengan membuka Settings
   sebelum test. Bila `mCurrentFocus` tidak berpindah (logcat: "Unknown focus tokens, dropping
   reportFocusChanged" setelah ANR launcher saat boot), emulator di-reboot sekali lalu probe
@@ -125,7 +167,8 @@ Aturan tetap dari pemilik repo:
   melaporkan `focus=stuck`, reboot berhasil, dan semua screenshot lolos.
 
 - Lint menolak `java.time` (`DateTimeFormatter`, `LocalTime`) karena minSdk 24; jam digital
-  memakai `SimpleDateFormat` + `Date`.
+  2.0.0 memakai `SimpleDateFormat` + `Date`. Jam itu dihapus di 2.1.0 karena header drawer
+  tidak lagi memuat jam.
 
 - Sandbox pengembangan tidak punya JDK/Android SDK, tetapi bisa dipasang untuk debugging:
   `sudo apt-get install -y openjdk-21-jdk-headless unzip curl`, lalu command line tools
