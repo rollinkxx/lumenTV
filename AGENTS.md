@@ -106,6 +106,10 @@ Aturan tetap dari pemilik repo:
   kategori, dan rel tanpa label. Di artifact run 51771387816 judul daftar HP terbaca "Umum"
   (satu teks), jadi laporan "Uumum" tidak bisa direproduksi; test baru mengunci teks persis
   dan jumlah node.
+- Hero beranda 2.0.0 menaruh tagline di baris sendiri (bukan di kolom berbagi dengan pill
+  statistik). Pill statistik HP memakai `home_hero_stats_compact` ("13562 · 9421 ok · 1040
+  geo"); TV tetap memakai `home_hero_stats` penuh. Alasannya: pada 360 dp judul "LumenTV"
+  dan tagline sempat terpotong elipsis.
 - `run-instrumented-tests.sh` (AVD HP saja) memeriksa fokus jendela dengan membuka Settings
   sebelum test. Bila `mCurrentFocus` tidak berpindah (logcat: "Unknown focus tokens, dropping
   reportFocusChanged" setelah ANR launcher saat boot), emulator di-reboot sekali lalu probe

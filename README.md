@@ -18,6 +18,9 @@ atas dan bar bawah yang identik di kedua perangkat.
 
 - Splash: logo di tengah, progress, label versi, dan status koneksi. Katalog dibaca dari
   aset selama splash (minimal 2 detik) sehingga beranda langsung siap.
+- Hero beranda: tagline mendapat baris sendiri dan pill statistik di HP memakai bentuk
+  ringkas "13562 · 9421 ok · 1040 geo", sehingga judul dan tagline tidak terpotong pada
+  360 dp; TV tetap memakai bentuk panjang.
 - Pemutar: video penuh layar, overlay kontrol muncul saat tap atau OK dan hilang setelah 4
   detik.
   - Bar atas 60 dp dengan gradien gelap: tombol kembali 40 dp, nama channel 16 sp satu baris
