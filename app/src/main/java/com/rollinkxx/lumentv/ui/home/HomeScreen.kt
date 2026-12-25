@@ -367,28 +367,30 @@ private fun HomeHero(
             .testTag(TestTags.HOME_HERO),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    color = LumenColors.TextPrimary,
-                    fontSize = if (isTv) 26.sp else 22.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = stringResource(R.string.app_tagline),
-                    color = LumenColors.TextSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = stringResource(R.string.app_name),
+                color = LumenColors.TextPrimary,
+                fontSize = if (isTv) 26.sp else 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
             StatusPill(
-                text = stringResource(
-                    R.string.home_hero_stats,
-                    state.totalChannels,
-                    state.verifiedChannels,
-                    state.geoChannels,
-                ),
+                text = if (isTv) {
+                    stringResource(
+                        R.string.home_hero_stats,
+                        state.totalChannels,
+                        state.verifiedChannels,
+                        state.geoChannels,
+                    )
+                } else {
+                    stringResource(
+                        R.string.home_hero_stats_compact,
+                        state.totalChannels,
+                        state.verifiedChannels,
+                        state.geoChannels,
+                    )
+                },
                 color = LumenColors.Accent,
             )
             if (onToggleDrawer != null) {
@@ -402,6 +404,12 @@ private fun HomeHero(
                 }
             }
         }
+        Text(
+            text = stringResource(R.string.app_tagline),
+            color = LumenColors.TextSecondary,
+            fontSize = 12.sp,
+            maxLines = 1,
+        )
         Spacer(Modifier.height(10.dp))
         Surface(
             onClick = onOpenSearch,
