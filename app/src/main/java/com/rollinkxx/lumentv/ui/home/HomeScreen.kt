@@ -167,7 +167,7 @@ fun HomeScreen(
                 countryLabel = stringResource(R.string.country_default),
                 filter = state.filter,
                 onFilter = viewModel::setFilter,
-                channels = state.featured,
+                channels = state.pool,
                 totalCount = state.featuredCount,
                 isLoading = state.isLoading,
                 hasError = state.hasError,
@@ -188,7 +188,6 @@ fun HomeScreen(
                 onCountry = onOpenCountryPicker,
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                 listTag = TestTags.HOME_GRID,
-                channelsLabel = stringResource(R.string.home_featured),
                 leadingContentFirst = true,
                 leadingContent = {
                     phoneHeroItems(

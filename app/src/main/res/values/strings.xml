@@ -60,7 +60,6 @@
     <string name="verified_count">%1$d terverifikasi</string>
     <string name="home_hero_stats">%1$d channel · %2$d terverifikasi · %3$d geo</string>
     <string name="home_hero_stats_compact">%1$d · %2$d ok · %3$d geo</string>
-    <string name="home_featured">Channel pilihan</string>
     <string name="home_open_all">Lihat semua</string>
     <string name="home_search_hint">Cari channel, kategori, atau negara</string>
     <string name="empty_verified_title">Belum ada channel terverifikasi di sini</string>

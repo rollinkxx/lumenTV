@@ -133,7 +133,7 @@ class LayoutEvidenceTest {
                     composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onAllNodesWithTag(TestTags.CATEGORY_PILL)
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_PILL, useUnmergedTree = true)
                     .assertCountEquals(composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)
                         .fetchSemanticsNodes().size)
                 composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)[0]

@@ -6,7 +6,6 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -127,12 +126,9 @@ class AppFlowTest {
             rows[index].assertTextContains("Indonesia", substring = true)
         }
         // A priority channel from the disclaimer list is present in the same list.
-        composeRule.onAllNodesWithTag(listTag)[0]
-            .performScrollToNode(hasText("RCTI", substring = true))
         assertTrue(
             "RCTI tidak muncul di daftar filter Indonesia",
-            composeRule.onAllNodesWithText("RCTI", substring = true)
-                .fetchSemanticsNodes().isNotEmpty(),
+            scrollUntilText(listTag, "RCTI"),
         )
         captureScreenshot("00-home-indonesia-filter")
     }
@@ -173,6 +169,25 @@ class AppFlowTest {
         captureScreenshot("07-player-from-home")
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync { player?.finish() }
+    }
+
+    /**
+     * Scrolls the channel list until [text] shows up. ScrollBy is used directly so a
+     * missing node fails this assertion instead of printing the semantics tree.
+     */
+    private fun scrollUntilText(listTag: String, text: String, maxSteps: Int = 80): Boolean {
+        repeat(maxSteps) {
+            if (composeRule.onAllNodesWithText(text, substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            ) {
+                return true
+            }
+            composeRule.onAllNodesWithTag(listTag)[0].performSemanticsAction(
+                SemanticsActions.ScrollBy,
+            ) { scrollBy -> scrollBy(0f, 900f) }
+        }
+        return composeRule.onAllNodesWithText(text, substring = true)
+            .fetchSemanticsNodes().isNotEmpty()
     }
 
     /** Phone home has no section strips, so categories open from the picker dialog. */
