@@ -45,6 +45,16 @@ Aturan tetap dari pemilik repo:
 
 ## Aturan kerja
 
+- Pekerjaan panjang dipecah ke beberapa percakapan agen terpisah, semuanya memakai workspace
+  yang sama, satu tugas per percakapan. Contoh pembagian: satu percakapan untuk data dan tool
+  Python, satu untuk UI, satu untuk test dan CI. Tujuannya agar dua agen tidak menyunting file
+  yang sama pada waktu yang sama. Orkestrator menulis instruksi terpisah untuk tiap percakapan
+  dan menyebutkan batas file yang boleh disentuh.
+- Setiap putaran kerja wajib memakai skill yang relevan dan menyebutkannya di laporan. Untuk
+  agen implementer: `tdd-workflow`, `python-testing`, `verification-loop`, `code-review`,
+  `github-actions`, `systematic-debugging`. Untuk orkestrator: `code-review`, `qa-changes`,
+  `verification-loop`, `github-actions`, `systematic-debugging`.
+
 - Build dan test resmi hanya di GitHub Actions. Sandbox pengembangan biasanya tidak punya
   JDK maupun Android SDK.
 - Pantau dengan `gh run watch <id> --exit-status` atau `gh pr checks <n> --watch`; baca
