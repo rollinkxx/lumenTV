@@ -2,9 +2,10 @@ package com.rollinkxx.lumentv
 
 import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.height
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -115,16 +116,13 @@ class AppFlowTest {
         }
         composeRule.onNodeWithTag(TestTags.FILTER_INDONESIA)
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE).fetchSemanticsNodes().isNotEmpty()
-        }
-        val rows = composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE)
-        val rowCount = rows.fetchSemanticsNodes().size
+        // Wait for the filter to reach the rows, not just for any row to exist.
+        composeRule.waitUntil(timeoutMillis = 30_000) { visibleRowsAreIndonesian() }
+        val rowCount = composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE)
+            .fetchSemanticsNodes().size
         assertTrue("daftar filter Indonesia kosong", rowCount > 1)
         // Every visible row must belong to Indonesia: the subtitle carries the country.
-        for (index in 0 until rowCount) {
-            rows[index].assertTextContains("Indonesia", substring = true)
-        }
+        assertTrue("baris non-Indonesia masih tampil setelah filter", visibleRowsAreIndonesian())
         // A priority channel from the disclaimer list is present in the same list.
         assertTrue(
             "RCTI tidak muncul di daftar filter Indonesia",
@@ -169,6 +167,16 @@ class AppFlowTest {
         captureScreenshot("07-player-from-home")
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync { player?.finish() }
+    }
+
+    /** True when every composed channel row carries the Indonesian country line. */
+    private fun visibleRowsAreIndonesian(): Boolean {
+        val nodes = composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE).fetchSemanticsNodes()
+        if (nodes.isEmpty()) return false
+        return nodes.all { node ->
+            node.config.getOrNull(SemanticsProperties.Text)
+                ?.any { text -> text.text.contains("Indonesia") } == true
+        }
     }
 
     /**
