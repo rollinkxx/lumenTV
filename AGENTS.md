@@ -73,6 +73,38 @@ Aturan tetap dari pemilik repo:
   4.145.968 byte, satu `classes.dex` 4.177.424 byte (terkompresi 1.981 byte di zip karena
   R8), dan aset `channels.json.gzip` 1.191.071 byte; total isi zip 6.204.202 byte, masih di
   bawah batas 8 MB.
+- v2.2.0 memakai versionCode 9 dan versionName 2.2.0. Aset `channels.json.gzip` 1.030.189
+  byte: 10.345 channel, 15.114 stream, 14.749 URL unik, 9.302 ok, 1.043 geo, 0 dead,
+  0 unknown, 180 negara, 30 kategori. Angka 2.1.0 sebelumnya: 13.562 channel, 18.970
+  stream, 18.275 URL unik, 9.421 ok, 1.040 geo, 3.101 dead.
+- Probe penuh 2.2.0 (run 51819457388, 25 Desember 2026) memakai kandidat hasil dedupe
+  `tools/probe-catalog.json.gz` (13.354 channel, 19.683 stream, 19.144 URL unik) dengan
+  `max-streams=4` dan `attempts=3` di 4 shard: 9.302 ok, 1.043 geo, 3.009 dead. Durasi
+  shard 655,1 / 645,3 / 2.217,9 / 671,5 detik; shard 3 lama karena antrean host lambat,
+  bukan kegagalan, dan job tetap sukses. File kandidat dihapus dari PR setelah probe;
+  workflow hanya menyimpan artifact `health-merged`.
+- Dedupe 2.2.0: nama dinormalisasi (isi kurung, token HD/FHD/UHD/SD/4K/HEVC/H265, lalu
+  non-alfanumerik dibuang), kunci nama+negara, id `id:<slug-nama>` dengan `legacyIds`
+  berisi id sumber lama supaya favorit/riwayat 2.1.0 tetap resolve, health gabungan
+  ok > geo > dead, URL kembar dibuang di dalam channel. Pada kandidat: 222 grup, 229 baris
+  berlebih, 193 URL kembar. Menjalankan dedupe yang sama pada aset 2.1.0 memberi 219 grup,
+  224 baris, 185 URL; selisih karena snapshot sumber berubah.
+- Langkah kedua pipeline memakai `--from-catalog <kandidat>` + `--health` + `--drop-dead`.
+  Jangan memakai `--carry-over` pada kandidat: id kandidat sudah `id:` sedangkan hasil fetch
+  masih id sumber, sehingga carry-over menambahkan seluruh kandidat lagi dan menggandakan
+  katalog. Regenerasi dengan snapshot dan laporan health yang sama menghasilkan byte
+  identik (diverifikasi dengan `cmp` pada kandidat dan pada katalog final).
+- `apply_health` mencocokkan hasil probe per URL stream, dengan fallback ke indeks hanya bila
+  URL sama atau laporan tidak membawa URL. Pergeseran indeks tidak lagi menempelkan status
+  ke stream yang salah. `verifiedAt` per stream diambil dari laporan bila ada.
+- Indonesia 2.2.0: 170 channel (125 ok, 45 geo). RCTI, Trans TV, TRANS7, MNCTV, GTV, dan
+  CNN Indonesia geo; SCTV, Indosiar, NET, RTV, Kompas TV, Nusantara TV, Garuda TV ok.
+  DAAI TV kini ok lewat `pull.daaiplus.com` (run sebelumnya dead karena DNS/404).
+- `CatalogAssetTest` tidak lagi mengunci DAAI TV sebagai dead, karena probe 25 Desember 2026
+  menemukan stream ok; channel target Indonesia lain tetap dikunci harus terlihat.
+- `check_streams.py` mencoba setiap stream sampai tiga kali (`--attempts`, default 3). Status
+  HTTP pasti 401/403/451 dan 404/410 tidak pernah diulang. Laporan per stream memuat
+  `attempts`, `latencyMs`, dan `verifiedAt`.
 - v2.1.0 memakai versionCode 8 dan versionName 2.1.0. APK release unsigned lokal
   4.167.116 byte, masih di bawah batas 8 MB; angka APK bertanda tangan ada di artifact CI
   `lumentv-release-apk`.
@@ -396,8 +428,9 @@ Aturan tetap dari pemilik repo:
 - Banyak stream iptv-org mati, memblokir wilayah, atau minta referer/user agent khusus.
 - Hasil probe bergantung pada jaringan runner GitHub. Channel `fail` bisa hidup di
   jaringan pengguna dan sebaliknya.
-- Channel `fail` tetap disimpan di katalog (muncul saat toggle Semua) supaya katalog tidak
-  menyusut; stream yang gagal ditandai `health: fail`.
+- Sejak 2.2.0 channel tanpa stream ok atau geo dibuang setelah probe (`--drop-dead`), jadi
+  toggle Semua tidak lagi memuat channel mati. Channel geo tetap ada dengan label
+  "Perlu jaringan Indonesia".
 - Manifest mengizinkan cleartext traffic karena banyak stream memakai HTTP.
 - Navigasi D-pad belum diuji dengan key event otomatis di TV; yang terbukti hanya fokus
   awal dan slider yang menangani tombol arah saat fokus (unit-level, bukan emulator TV).

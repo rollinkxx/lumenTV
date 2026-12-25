@@ -620,5 +620,44 @@ class CurationTest(unittest.TestCase):
         self.assertEqual("geo", kept[0]["streams"][0]["health"])
 
 
+class ApplyToExistingCatalogTest(unittest.TestCase):
+    def test_load_catalog_payload_reads_gzip_and_plain_files(self):
+        import json
+        import tempfile
+
+        payload = {
+            "channels": [{"id": "id:a", "name": "A", "streams": []}],
+            "stats": {
+                "categories": [{"id": "news", "name": "Berita", "count": 1}],
+                "countries": [{"code": "ID", "name": "Indonesia", "count": 1}],
+            },
+        }
+        text = json.dumps(payload)
+        with tempfile.TemporaryDirectory() as directory:
+            gz_path = os.path.join(directory, "catalog.json.gz")
+            plain_path = os.path.join(directory, "catalog.json")
+            fc.write_catalog(gz_path, text)
+            fc.write_catalog(plain_path, text)
+            self.assertEqual(payload, fc.load_catalog_payload(gz_path))
+            self.assertEqual(payload, fc.load_catalog_payload(plain_path))
+
+    def test_dedupe_is_idempotent_and_keeps_legacy_ids(self):
+        channels = [
+            make_channel(
+                "dhanytv:auto.tvri.bali", "TVRI Bali",
+                streams=[("https://e/one.m3u8", "dhanytv", "unknown")], source="dhanytv",
+            ),
+            make_channel(
+                "indoiptv:TVRIBali.id", "TVRI Bali",
+                streams=[("https://e/two.m3u8", "indoiptv", "unknown")], source="indoiptv",
+            ),
+        ]
+        once, _ = fc.dedupe_channels(channels)
+        twice, _ = fc.dedupe_channels(once)
+        self.assertEqual([c["id"] for c in once], [c["id"] for c in twice])
+        self.assertEqual(once[0]["legacyIds"], twice[0]["legacyIds"])
+        self.assertEqual(2, len(twice[0]["streams"]))
+
+
 if __name__ == "__main__":
     unittest.main()

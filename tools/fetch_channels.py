@@ -685,7 +685,17 @@ def dedupe_channels(
         alt_names.discard(display_name)
 
         legacy_ids = sorted(
-            str(member.get("id")) for member in members if str(member.get("id")) != channel_id
+            {
+                str(member.get("id"))
+                for member in members
+                if str(member.get("id")) != channel_id
+            }
+            | {
+                str(legacy)
+                for member in members
+                for legacy in member.get("legacyIds") or []
+                if str(legacy) != channel_id
+            }
         )
         sources = {str(member.get("source")) for member in members if member.get("source")}
         source = "iptv-org" if "iptv-org" in sources else (
@@ -1236,6 +1246,145 @@ def write_catalog(path: str, payload: str) -> None:
         handle.write(buffer.getvalue())
 
 
+def load_catalog_payload(path: str) -> dict[str, Any]:
+    """Read a catalog JSON file, decompressing it when the name ends with .gz/.gzip."""
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if path.endswith((".gz", ".gzip")):
+        raw = gzip.decompress(raw)
+    payload = json.loads(raw.decode("utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("channels"), list):
+        raise SystemExit(f"{path} tidak berisi daftar channels")
+    return payload
+
+
+def write_final_catalog(
+    channels: list[dict[str, Any]],
+    categories: list[dict[str, Any]],
+    countries: list[dict[str, Any]],
+    args: argparse.Namespace,
+    dedupe_info: dict[str, int] | None = None,
+    carry_info: int = 0,
+    health_info: dict[str, int] | None = None,
+    curation_info: dict[str, int] | None = None,
+    merge_info: dict[str, int] | None = None,
+    entries_by_source: dict[str, list[dict[str, Any]]] | None = None,
+) -> None:
+    for channel in channels:
+        channel["streams"] = channel["streams"][: args.max_streams]
+
+    stats = compute_stats(channels, categories, countries)
+    catalog = {
+        "version": 1,
+        "generatedAt": args.generated_at,
+        "stats": stats,
+        "channels": channels,
+    }
+    output_dir = os.path.dirname(os.path.abspath(args.output))
+    os.makedirs(output_dir, exist_ok=True)
+    payload = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n"
+    write_catalog(args.output, payload)
+
+    print(f"wrote {args.output}")
+    print(
+        f"channels={stats['channelCount']} streams={stats['streamCount']} "
+        f"uniqueUrls={stats['uniqueUrls']} duplicateUrls={stats['duplicateUrls']} "
+        f"ok={stats['verifiedChannels']} geo={stats['geoChannels']} "
+        f"dead={stats['deadChannels']} unknown={stats['unknownChannels']}"
+    )
+    if entries_by_source is not None:
+        print(
+            "extra sources: "
+            + ", ".join(
+                f"{source}={len(entries)} entries"
+                for source, entries in sorted(entries_by_source.items())
+            )
+        )
+    if merge_info is not None:
+        print(
+            f"merged: channels+{merge_info['addedChannels']} streams+{merge_info['addedStreams']} "
+            f"touched={merge_info['touchedChannels']}"
+        )
+    if dedupe_info is not None:
+        print(
+            f"deduped: groups={dedupe_info['mergedGroups']} "
+            f"removedChannels={dedupe_info['removedChannels']} "
+            f"duplicateUrls={dedupe_info['duplicateUrls']} "
+            f"removedStreams={dedupe_info['removedStreams']} "
+            f"uniqueUrls={dedupe_info['uniqueUrls']}"
+        )
+    if carry_info:
+        print(f"carried over: {carry_info} channels dropped by upstream")
+    if health_info is not None:
+        print(
+            f"health: ok={health_info['verified']} geo={health_info['geo']} "
+            f"dead={health_info['dead']} unknown={health_info['unknown']} "
+            f"droppedStreams={health_info['droppedStreams']}"
+        )
+    if curation_info is not None:
+        print(
+            f"curated: droppedChannels={curation_info['droppedChannels']} "
+            f"droppedGeoChannels={curation_info['droppedGeoChannels']}"
+        )
+    if stats.get("sourceSummary"):
+        print("per source (channels with at least one stream from source):")
+        for item in stats["sourceSummary"]:
+            print(
+                f"  {item['source']:<18} {item['channels']:>5} channels "
+                f"ok={item['ok']:<5} geo={item['geo']:<4} dead={item['dead']:<5} "
+                f"unknown={item['unknown']}"
+            )
+    print("top categories:")
+    for item in stats["categories"][:10]:
+        print(f"  {item['id']:<14} {item['count']:>5}  {item['name']}")
+    print("top countries:")
+    for item in stats["countries"][:10]:
+        print(f"  {item['code']:<4} {item['count']:>5}  {item['name']}")
+
+
+def apply_to_existing_catalog(args: argparse.Namespace) -> int:
+    """Apply probe results and curation to an already deduped catalog.
+
+    This is the second half of the two-step pipeline: probe the candidate, then
+    apply the merged report without downloading the sources again.
+    """
+    payload = load_catalog_payload(args.from_catalog)
+    stats = payload.get("stats") or {}
+    categories = [
+        {"id": str(item.get("id")), "name": str(item.get("name") or item.get("id"))}
+        for item in stats.get("categories") or []
+        if item.get("id")
+    ]
+    countries = [
+        {"code": str(item.get("code")), "name": str(item.get("name") or item.get("code"))}
+        for item in stats.get("countries") or []
+        if item.get("code")
+    ]
+    channels, dedupe_info = dedupe_channels(
+        payload["channels"], max_streams=args.candidate_streams or args.max_streams
+    )
+    channels.sort(key=lambda c: (str(c["name"]).casefold(), str(c["id"])))
+
+    health_info = None
+    if args.health:
+        health_info = apply_health(channels, load_catalog_payload(args.health))
+
+    curation_info = None
+    if args.drop_dead:
+        channels, curation_info = drop_dead_channels(channels)
+
+    write_final_catalog(
+        channels=channels,
+        categories=categories,
+        countries=countries,
+        args=args,
+        dedupe_info=dedupe_info,
+        health_info=health_info,
+        curation_info=curation_info,
+    )
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-base", default=API_BASE)
@@ -1292,8 +1441,20 @@ def main() -> int:
             "dead. Geo channels stay, so the catalog keeps an ok or geo stream."
         ),
     )
+    parser.add_argument(
+        "--from-catalog",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Start from an existing catalog (JSON or .json.gz) instead of downloading "
+            "sources, then apply --health, --drop-dead, and --max-streams. This is the "
+            "second step after probing a candidate catalog."
+        ),
+    )
     args = parser.parse_args()
     candidate_streams = args.candidate_streams or args.max_streams
+    if args.from_catalog:
+        return apply_to_existing_catalog(args)
 
     def snapshot(name: str) -> str | None:
         if not args.snapshot_dir:
@@ -1380,69 +1541,18 @@ def main() -> int:
     if args.drop_dead:
         catalog["channels"], curation_info = drop_dead_channels(catalog["channels"])
 
-    for channel in catalog["channels"]:
-        channel["streams"] = channel["streams"][: args.max_streams]
-
-    catalog["stats"] = compute_stats(catalog["channels"], api["categories"], api["countries"])
-    catalog["generatedAt"] = args.generated_at
-
-    output_dir = os.path.dirname(os.path.abspath(args.output))
-    os.makedirs(output_dir, exist_ok=True)
-    payload = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n"
-    write_catalog(args.output, payload)
-
-    stats = catalog["stats"]
-    print(f"wrote {args.output}")
-    print(
-        f"channels={stats['channelCount']} streams={stats['streamCount']} "
-        f"ok={stats['verifiedChannels']} geo={stats['geoChannels']} "
-        f"dead={stats['deadChannels']} unknown={stats['unknownChannels']}"
+    write_final_catalog(
+        channels=catalog["channels"],
+        categories=api["categories"],
+        countries=api["countries"],
+        args=args,
+        dedupe_info=dedupe_info,
+        carry_info=carry_info,
+        health_info=health_info,
+        curation_info=curation_info,
+        merge_info=merge_info,
+        entries_by_source=entries_by_source,
     )
-    print(
-        "extra sources: "
-        + ", ".join(
-            f"{source}={len(entries)} entries"
-            for source, entries in sorted(entries_by_source.items())
-        )
-    )
-    print(
-        f"merged: channels+{merge_info['addedChannels']} streams+{merge_info['addedStreams']} "
-        f"touched={merge_info['touchedChannels']}"
-    )
-    print(
-        f"deduped: groups={dedupe_info['mergedGroups']} "
-        f"removedChannels={dedupe_info['removedChannels']} "
-        f"duplicateUrls={dedupe_info['duplicateUrls']} "
-        f"removedStreams={dedupe_info['removedStreams']} "
-        f"uniqueUrls={dedupe_info['uniqueUrls']}"
-    )
-    if carry_info:
-        print(f"carried over: {carry_info} channels dropped by upstream")
-    if health_info:
-        print(
-            f"health: ok={health_info['verified']} geo={health_info['geo']} "
-            f"dead={health_info['dead']} unknown={health_info['unknown']} "
-            f"droppedStreams={health_info['droppedStreams']}"
-        )
-    if curation_info:
-        print(
-            f"curated: droppedChannels={curation_info['droppedChannels']} "
-            f"droppedGeoChannels={curation_info['droppedGeoChannels']}"
-        )
-    if stats.get("sourceSummary"):
-        print("per source (channels with at least one stream from source):")
-        for item in stats["sourceSummary"]:
-            print(
-                f"  {item['source']:<18} {item['channels']:>5} channels "
-                f"ok={item['ok']:<5} geo={item['geo']:<4} dead={item['dead']:<5} "
-                f"unknown={item['unknown']}"
-            )
-    print("top categories:")
-    for item in stats["categories"][:10]:
-        print(f"  {item['id']:<14} {item['count']:>5}  {item['name']}")
-    print("top countries:")
-    for item in stats["countries"][:10]:
-        print(f"  {item['code']:<4} {item['count']:>5}  {item['name']}")
     return 0
 
 

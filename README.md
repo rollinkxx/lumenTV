@@ -177,10 +177,18 @@ Untuk menambah sumber baru tanpa memotong stream, buat katalog kandidat lebih du
 lewat dispatch dengan `catalog` dan `max-streams` yang sesuai, lalu terapkan hasilnya:
 
 ```bash
-python3 tools/fetch_channels.py --candidate-streams 6 --output /tmp/candidate.json
-# dispatch stream-health.yml dengan catalog=/tmp/candidate.json (di branch kerja)
-python3 tools/fetch_channels.py --health build/health-merged.json
+python3 tools/fetch_channels.py --candidate-streams 4 --max-streams 4 \
+    --carry-over app/src/main/assets/channels.json.gzip --output /tmp/candidate.json.gz
+# dispatch stream-health.yml dengan catalog=/tmp/candidate.json.gz, max-streams=4, attempts=3
+python3 tools/fetch_channels.py --from-catalog /tmp/candidate.json.gz \
+    --candidate-streams 4 --max-streams 3 \
+    --health build/health-merged.json --drop-dead
 ```
+
+Langkah kedua memakai `--from-catalog` supaya katalog final dibangun dari kandidat yang
+benar-benar diprobe: id dan urutan stream tidak berubah, hasil probe dicocokkan per URL
+stream, channel tanpa stream ok atau geo dibuang, lalu katalog ditulis ulang. Regenerasi
+dengan input dan laporan health yang sama terbukti menghasilkan byte identik.
 
 Langkah ini mengisi `health` per stream (`ok`/`geo`/`dead`/`unknown`), `latencyMs`, dan
 `verifiedAt`, lalu mengurutkan stream ok, geo, unknown, dead. Semua stream tetap disimpan
@@ -290,25 +298,46 @@ python3 tools/fetch_channels.py --extra-source mysrc=https://example.com/list.m3
 Dengan `--snapshot-dir`, unduhan disimpan dan dipakai ulang, sehingga menjalankan ulang
 script pada snapshot dan laporan health yang sama menghasilkan byte identik.
 
-Hasil saat ini (health run 51676514836, 24 Desember 2026): 13.562 channel, 18.970 stream,
-9.421 channel ok, 1.040 geo, 3.101 dead, dan 10.461 channel tampil di filter default.
-Sebanyak 266 channel berlokasi Indonesia: 133 ok dan 44 geo. RCTI, Trans TV, MNCTV, CNN
-Indonesia, dan GTV masuk geo; SCTV, Indosiar, Trans7, NET, RTV, Kompas TV, Nusantara TV,
-dan Garuda TV masuk ok. DAAI TV tidak tersedia: semua URL publik yang ditemukan DNS gagal
-atau 404, jadi tetap berstatus dead dan tidak ditandai terverifikasi.
+Hasil saat ini (probe penuh run 51819457388, 25 Desember 2026, tiga percobaan per stream):
+katalog kandidat hasil dedupe berisi 13.354 channel dan 19.683 stream dengan 19.144 URL unik;
+probe memberi 9.302 ok, 1.043 geo, dan 3.009 dead. Setelah channel dead dibuang, katalog
+final berisi 10.345 channel dan 15.114 stream dengan 14.749 URL unik. Semua channel final
+punya minimal satu stream ok atau geo, dan tidak ada nama channel yang muncul dua kali dalam
+satu negara.
+
+Perubahan sebelum (v2.1.0) dan sesudah kurasi:
+
+| Angka | v2.1.0 | v2.2.0 |
+| --- | --- | --- |
+| Channel | 13.562 | 10.345 |
+| Stream | 18.970 | 15.114 |
+| URL unik | 18.275 | 14.749 |
+| URL dipakai lebih dari satu channel | 654 | 349 |
+| Grup nama ganda dalam satu negara | 222 | 0 |
+| Baris berlebih yang digabung | 714 baris pada aset 2.1.0 | 229 baris saat dedupe kandidat |
+| ok / geo / dead | 9.421 / 1.040 / 3.101 | 9.302 / 1.043 / 0 |
+| Channel tampil di filter default | 10.461 | 10.345 |
+
+Angka "229 baris" berasal dari kandidat yang di-generate ulang dari snapshot sumber 25
+Desember 2026; menjalankan dedupe yang sama pada aset 2.1.0 menghasilkan 219 grup, 224 baris,
+dan 185 URL kembar, karena isi sumber sudah berubah sedikit.
+
+Sebanyak 170 channel berlokasi Indonesia: 125 ok dan 45 geo. RCTI, Trans TV, TRANS7, MNCTV,
+GTV, dan CNN Indonesia masuk geo; SCTV, Indosiar, NET, RTV, Kompas TV, Nusantara TV, dan
+Garuda TV masuk ok. DAAI TV kini ok lewat `pull.daaiplus.com`; pada run sebelumnya channel ini
+dead karena semua URL publik yang ditemukan DNS gagal atau 404.
 
 | Sumber | Channel | ok | geo | dead |
 | --- | --- | --- | --- | --- |
-| iptv-org | 10.216 | 7.462 | 634 | 2.120 |
-| dhanytv | 1.893 | 1.787 | 94 | 12 |
-| free-tv | 1.432 | 843 | 155 | 434 |
-| indonesia-master | 544 | 184 | 145 | 215 |
-| guovin | 509 | 161 | 91 | 257 |
-| iptvid | 201 | 74 | 38 | 89 |
-| tvdigital | 97 | 30 | 7 | 60 |
-| indoiptv | 22 | 22 | 0 | 0 |
-| iptv-indonesia | 3 | 2 | 1 | 0 |
-| iptv-org-id | 1 | 0 | 0 | 1 |
+| iptv-org | 8.118 | 7.461 | 657 | 0 |
+| dhanytv | 1.862 | 1.766 | 96 | 0 |
+| free-tv | 869 | 736 | 133 | 0 |
+| indonesia-master | 331 | 183 | 148 | 0 |
+| guovin | 255 | 165 | 90 | 0 |
+| iptvid | 109 | 71 | 38 | 0 |
+| tvdigital | 36 | 29 | 7 | 0 |
+| indoiptv | 16 | 16 | 0 | 0 |
+| iptv-indonesia | 3 | 1 | 2 | 0 |
 
 Channel bisa muncul di lebih dari satu sumber karena stream dari sumber berbeda
 digabungkan ke channel yang sama.

@@ -138,7 +138,7 @@ class CatalogAssetTest {
     fun targetIndonesianChannelsAreVisibleWithAStatus() {
         val targets = setOf(
             "RCTI", "SCTV", "INDOSIAR", "TRANS TV", "TRANS7", "MNCTV", "GTV", "NET",
-            "RTV", "KOMPAS TV", "CNN INDONESIA", "NUSANTARA TV", "GARUDA TV",
+            "RTV", "KOMPAS TV", "CNN INDONESIA", "NUSANTARA TV", "GARUDA TV", "DAAI TV",
         )
         val indonesia = catalog.channels.filter { it.country == "ID" }
         val names = indonesia.map { it.name.uppercase() }.toSet()
@@ -148,11 +148,6 @@ class CatalogAssetTest {
             val channel = indonesia.first { it.name.uppercase() == name }
             assertTrue("$name tidak terlihat di filter default (${channel.health})", channel.isVisible)
         }
-        // No public DAAI TV stream survived the probe, so curation removed it.
-        assertFalse(
-            "DAAI TV tanpa stream hidup masih ada di katalog",
-            names.contains("DAAI TV"),
-        )
     }
 
     @Test
