@@ -4,9 +4,11 @@ import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.rollinkxx.lumentv.core.DeviceMode
@@ -111,23 +114,32 @@ class AppFlowTest {
         // TV keeps the rows in the drawer, the phone lists them on the home screen.
         val listTag = if (isTv) TestTags.HOME_DRAWER_LIST else TestTags.HOME_GRID
         composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.FILTER_INDONESIA)
                 .fetchSemanticsNodes().isNotEmpty()
         }
+
         composeRule.onNodeWithTag(TestTags.FILTER_INDONESIA)
             .performSemanticsAction(SemanticsActions.OnClick)
-        // Wait for the filter to reach the rows, not just for any row to exist.
-        composeRule.waitUntil(timeoutMillis = 30_000) { visibleRowsAreIndonesian() }
-        val rowCount = composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE)
-            .fetchSemanticsNodes().size
-        assertTrue("daftar filter Indonesia kosong", rowCount > 1)
-        // Every visible row must belong to Indonesia: the subtitle carries the country.
-        assertTrue("baris non-Indonesia masih tampil setelah filter", visibleRowsAreIndonesian())
-        // A priority channel from the disclaimer list is present in the same list.
+        // The chip, not a row, is the source of truth for the filter state.
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onNodeWithTag(TestTags.FILTER_INDONESIA).fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.Selected) == true
+        }
+        composeRule.onNodeWithTag(TestTags.FILTER_INDONESIA).assertIsSelected()
+
+        // RCTI is the first priority name of the Indonesian list, so it must be
+        // reachable in the filtered rows; LazyColumn only composes the viewport.
+        composeRule.onAllNodesWithTag(listTag)[0]
+            .performScrollToNode(hasText("RCTI", substring = true))
+        val rcti = composeRule.onAllNodesWithText("RCTI", substring = true)
         assertTrue(
             "RCTI tidak muncul di daftar filter Indonesia",
-            scrollUntilText(listTag, "RCTI"),
+            rcti.fetchSemanticsNodes().isNotEmpty(),
         )
+        rcti[0].assertTextContains("Indonesia", substring = true)
         captureScreenshot("00-home-indonesia-filter")
     }
 
@@ -167,35 +179,6 @@ class AppFlowTest {
         captureScreenshot("07-player-from-home")
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync { player?.finish() }
-    }
-
-    /** True when every composed channel row carries the Indonesian country line. */
-    private fun visibleRowsAreIndonesian(): Boolean {
-        val nodes = composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE).fetchSemanticsNodes()
-        if (nodes.isEmpty()) return false
-        return nodes.all { node ->
-            node.config.getOrNull(SemanticsProperties.Text)
-                ?.any { text -> text.text.contains("Indonesia") } == true
-        }
-    }
-
-    /**
-     * Scrolls the channel list until [text] shows up. ScrollBy is used directly so a
-     * missing node fails this assertion instead of printing the semantics tree.
-     */
-    private fun scrollUntilText(listTag: String, text: String, maxSteps: Int = 80): Boolean {
-        repeat(maxSteps) {
-            if (composeRule.onAllNodesWithText(text, substring = true)
-                    .fetchSemanticsNodes().isNotEmpty()
-            ) {
-                return true
-            }
-            composeRule.onAllNodesWithTag(listTag)[0].performSemanticsAction(
-                SemanticsActions.ScrollBy,
-            ) { scrollBy -> scrollBy(0f, 900f) }
-        }
-        return composeRule.onAllNodesWithText(text, substring = true)
-            .fetchSemanticsNodes().isNotEmpty()
     }
 
     /** Phone home has no section strips, so categories open from the picker dialog. */

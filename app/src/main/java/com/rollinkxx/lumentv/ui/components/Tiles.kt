@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -511,7 +513,8 @@ fun LumenChip(
                 val scale = if (focused && isTv) 1.06f else 1f
                 scaleX = scale
                 scaleY = scale
-            },
+            }
+            .semantics { this.selected = selected },
         shape = LumenShapes.Pill,
         color = if (selected) accent else LumenColors.PanelRaised,
         contentColor = if (selected) LumenColors.BackgroundDeep else LumenColors.TextLight,
