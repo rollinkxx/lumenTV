@@ -102,6 +102,10 @@ class ChannelListViewModel(
         container.library.clearHistory()
     }
 
+    fun toggleFavorite(channelId: String) {
+        container.library.toggleFavorite(channelId)
+    }
+
     private fun channelsFor(catalog: ChannelCatalog): List<Channel> = when (source) {
         ListSource.All -> catalog.channels
         is ListSource.Category -> catalog.inCategory(source.id)

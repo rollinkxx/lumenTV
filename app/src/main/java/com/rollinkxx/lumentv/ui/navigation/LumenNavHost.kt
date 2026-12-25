@@ -1,18 +1,35 @@
 package com.rollinkxx.lumentv.ui.navigation
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.rollinkxx.lumentv.LumenTvApp
 import com.rollinkxx.lumentv.PlayerActivity
+import com.rollinkxx.lumentv.core.AppInfo
+import com.rollinkxx.lumentv.core.AppVersion
 import com.rollinkxx.lumentv.core.ViewModelFactory
+import com.rollinkxx.lumentv.data.model.CategoryInfo
+import com.rollinkxx.lumentv.ui.browse.BrowseActions
+import com.rollinkxx.lumentv.ui.dialogs.AppDialog
+import com.rollinkxx.lumentv.ui.dialogs.AppDialogHost
 import com.rollinkxx.lumentv.ui.home.HomeScreen
 import com.rollinkxx.lumentv.ui.home.HomeViewModel
 import com.rollinkxx.lumentv.ui.list.ChannelListScreen
@@ -20,6 +37,8 @@ import com.rollinkxx.lumentv.ui.list.ChannelListViewModel
 import com.rollinkxx.lumentv.ui.list.ListSource
 import com.rollinkxx.lumentv.ui.search.SearchScreen
 import com.rollinkxx.lumentv.ui.search.SearchViewModel
+import com.rollinkxx.lumentv.ui.splash.SplashScreen
+import kotlinx.coroutines.delay
 
 object Routes {
     const val HOME = "home"
@@ -39,8 +58,38 @@ object Routes {
     fun country(code: String): String = "country/${Uri.encode(code)}"
 }
 
+/**
+ * Launch gate: shows the splash until the bundled catalog is parsed, with a
+ * minimum visible time so the version and connection state are not a flicker.
+ */
 @Composable
-fun LumenNavHost(isTv: Boolean) {
+fun LumenRoot(isTv: Boolean) {
+    val context = LocalContext.current
+    val container = remember(context) {
+        (context.applicationContext as LumenTvApp).container
+    }
+    val version = remember(context) { AppInfo.version(context) }
+    var ready by remember { mutableStateOf(false) }
+    var online by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        online = AppInfo.hasNetwork(context)
+        val startedAt = SystemClock.elapsedRealtime()
+        runCatching { container.channelRepository.catalog() }
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
+        delay((MIN_SPLASH_MS - elapsed).coerceAtLeast(0))
+        ready = true
+    }
+
+    if (!ready) {
+        SplashScreen(versionName = version.name, online = online)
+    } else {
+        LumenNavHost(isTv = isTv, version = version)
+    }
+}
+
+@Composable
+fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val container = remember(context) {
@@ -49,6 +98,35 @@ fun LumenNavHost(isTv: Boolean) {
     val openChannel: (com.rollinkxx.lumentv.data.model.Channel) -> Unit = { channel ->
         context.startActivity(PlayerActivity.intent(context, channel))
     }
+
+    var dialog by remember { mutableStateOf<AppDialog?>(null) }
+    var categories by remember { mutableStateOf<List<CategoryInfo>>(emptyList()) }
+    var stats by remember { mutableStateOf(Triple(0, 0, 0)) }
+    LaunchedEffect(Unit) {
+        runCatching { container.channelRepository.catalog() }.getOrNull()?.let { catalog ->
+            categories = catalog.categories
+            stats = Triple(
+                catalog.channels.size,
+                catalog.verifiedChannels.size,
+                catalog.geoChannels.size,
+            )
+        }
+    }
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val route = backStackEntry?.destination?.route
+    BackHandler(enabled = route == Routes.HOME) {
+        dialog = AppDialog.Exit
+    }
+
+    val actions = BrowseActions(
+        onSearch = { navController.navigate(Routes.SEARCH) },
+        onCategories = { dialog = AppDialog.Categories },
+        onFavorites = { navController.navigateSingleTop(Routes.FAVORITES) },
+        onSettings = { dialog = AppDialog.Settings },
+        onInfo = { dialog = AppDialog.About },
+        onExit = { dialog = AppDialog.Exit },
+    )
 
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
@@ -60,11 +138,15 @@ fun LumenNavHost(isTv: Boolean) {
                 isTv = isTv,
                 onOpenCategory = { id -> navController.navigate(Routes.category(id)) },
                 onOpenCountry = { code -> navController.navigate(Routes.country(code)) },
-                onOpenAll = { navController.navigate(Routes.ALL) },
-                onOpenFavorites = { navController.navigate(Routes.FAVORITES) },
-                onOpenHistory = { navController.navigate(Routes.HISTORY) },
+                onOpenAll = { navController.navigateSingleTop(Routes.ALL) },
+                onOpenFavorites = { navController.navigateSingleTop(Routes.FAVORITES) },
+                onOpenHistory = { navController.navigateSingleTop(Routes.HISTORY) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenChannel = openChannel,
+                onOpenCategoryPicker = actions.onCategories,
+                onOpenSettings = actions.onSettings,
+                onOpenAbout = actions.onInfo,
+                onRequestExit = actions.onExit,
             )
         }
         composable(
@@ -82,6 +164,7 @@ fun LumenNavHost(isTv: Boolean) {
                 isTv = isTv,
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
+                actions = actions,
             )
         }
         composable(
@@ -99,6 +182,7 @@ fun LumenNavHost(isTv: Boolean) {
                 isTv = isTv,
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
+                actions = actions,
             )
         }
         composable(Routes.ALL) {
@@ -112,6 +196,7 @@ fun LumenNavHost(isTv: Boolean) {
                 isTv = isTv,
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
+                actions = actions,
             )
         }
         composable(Routes.FAVORITES) {
@@ -125,6 +210,7 @@ fun LumenNavHost(isTv: Boolean) {
                 isTv = isTv,
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
+                actions = actions,
             )
         }
         composable(Routes.HISTORY) {
@@ -138,6 +224,7 @@ fun LumenNavHost(isTv: Boolean) {
                 isTv = isTv,
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
+                actions = actions,
             )
         }
         composable(Routes.SEARCH) {
@@ -152,4 +239,37 @@ fun LumenNavHost(isTv: Boolean) {
             )
         }
     }
+
+    AppDialogHost(
+        dialog = dialog,
+        categories = categories,
+        channelCount = stats.first,
+        verifiedCount = stats.second,
+        geoCount = stats.third,
+        versionName = version.name,
+        versionCode = version.code,
+        onDismiss = { dialog = null },
+        onOpenCategory = { id -> navController.navigate(Routes.category(id)) },
+        onConfirmExit = { context.findActivity()?.finish() },
+        onClearHistory = { container.library.clearHistory() },
+    )
 }
+
+private fun androidx.navigation.NavController.navigateSingleTop(route: String) {
+    navigate(route) {
+        launchSingleTop = true
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        restoreState = true
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
+private const val MIN_SPLASH_MS = 2_000L

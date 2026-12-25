@@ -78,6 +78,10 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun toggleFavorite(channelId: String) {
+        container.library.toggleFavorite(channelId)
+    }
+
     fun setVerifiedOnly(verifiedOnly: Boolean) {
         if (_state.value.verifiedOnly == verifiedOnly) return
         _state.update { it.copy(verifiedOnly = verifiedOnly) }

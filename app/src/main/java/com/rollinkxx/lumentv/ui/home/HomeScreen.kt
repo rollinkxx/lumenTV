@@ -1,6 +1,8 @@
 package com.rollinkxx.lumentv.ui.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,27 +18,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -46,22 +46,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.model.Channel
+import com.rollinkxx.lumentv.ui.browse.BrowsePanel
+import com.rollinkxx.lumentv.ui.browse.compactChannelCount
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.components.CategoryTile
-import com.rollinkxx.lumentv.ui.components.ChannelTile
+import com.rollinkxx.lumentv.ui.components.ChannelCard
 import com.rollinkxx.lumentv.ui.components.CountryTile
-import com.rollinkxx.lumentv.ui.components.ErrorState
-import com.rollinkxx.lumentv.ui.components.LoadingState
-import com.rollinkxx.lumentv.ui.components.LumenChip
 import com.rollinkxx.lumentv.ui.components.RequestInitialFocus
-import com.rollinkxx.lumentv.ui.components.VerifiedEmptyState
+import com.rollinkxx.lumentv.ui.components.SectionLabel
+import com.rollinkxx.lumentv.ui.components.StatusPill
 import com.rollinkxx.lumentv.ui.theme.LumenColors
-import com.rollinkxx.lumentv.ui.theme.categoryAccent
+import com.rollinkxx.lumentv.ui.theme.LumenShapes
 
 @Composable
 fun HomeScreen(
@@ -74,18 +75,123 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenChannel: (Channel) -> Unit,
+    onOpenCategoryPicker: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
+    onRequestExit: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val gridState = rememberLazyGridState()
     val searchFocus = remember { FocusRequester() }
     RequestInitialFocus(searchFocus, enabled = isTv && !state.isLoading)
+    var drawerOpen by remember { mutableStateOf(true) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(LumenColors.Background)
-            .then(if (isTv) Modifier else Modifier.safeDrawingPadding()),
+            .background(LumenColors.Background),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            LumenColors.Primary.copy(alpha = 0.22f),
+                            LumenColors.Background,
+                            LumenColors.BackgroundDeep,
+                        ),
+                    ),
+                ),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isTv) Modifier else Modifier.safeDrawingPadding()),
+        ) {
+            HomeContent(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                state = state,
+                isTv = isTv,
+                searchFocus = searchFocus,
+                onOpenSearch = onOpenSearch,
+                onOpenAll = onOpenAll,
+                onOpenFavorites = onOpenFavorites,
+                onOpenHistory = onOpenHistory,
+                onOpenCategory = onOpenCategory,
+                onOpenCountry = onOpenCountry,
+                onOpenChannel = onOpenChannel,
+                onOpenCategoryPicker = onOpenCategoryPicker,
+                onOpenSettings = onOpenSettings,
+                onOpenAbout = onOpenAbout,
+                onRequestExit = onRequestExit,
+                onToggleDrawer = if (isTv) {
+                    { drawerOpen = !drawerOpen }
+                } else {
+                    null
+                },
+                drawerOpen = drawerOpen,
+                viewModel = viewModel,
+            )
+            if (isTv && drawerOpen) {
+                BrowsePanel(
+                    isTv = true,
+                    title = stringResource(R.string.browse_title_short),
+                    subtitle = compactChannelCount(state.totalChannels),
+                    filter = state.filter,
+                    onFilter = viewModel::setFilter,
+                    channels = state.pool,
+                    totalCount = state.featuredCount,
+                    isLoading = state.isLoading,
+                    hasError = state.hasError,
+                    favorites = state.favorites,
+                    failed = state.failed,
+                    deviceVerified = state.deviceVerified,
+                    currentChannelId = null,
+                    onReload = viewModel::load,
+                    onOpenChannel = onOpenChannel,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onSearch = onOpenSearch,
+                    onCategories = onOpenCategoryPicker,
+                    onFavorites = onOpenFavorites,
+                    onSettings = onOpenSettings,
+                    onInfo = onOpenAbout,
+                    onExit = onRequestExit,
+                    onClose = { drawerOpen = false },
+                    modifier = Modifier
+                        .width(DRAWER_WIDTH)
+                        .fillMaxHeight()
+                        .clip(LumenShapes.Panel)
+                        .background(LumenColors.Panel.copy(alpha = 0.97f))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), LumenShapes.Panel)
+                        .testTag(TestTags.HOME_DRAWER),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeContent(
+    modifier: Modifier,
+    state: HomeUiState,
+    isTv: Boolean,
+    searchFocus: FocusRequester,
+    onOpenSearch: () -> Unit,
+    onOpenAll: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenCategory: (String) -> Unit,
+    onOpenCountry: (String) -> Unit,
+    onOpenChannel: (Channel) -> Unit,
+    onOpenCategoryPicker: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onRequestExit: () -> Unit,
+    onToggleDrawer: (() -> Unit)?,
+    drawerOpen: Boolean,
+    viewModel: HomeViewModel,
+) {
+    Column(modifier = modifier) {
         HomeHero(
             state = state,
             isTv = isTv,
@@ -93,153 +199,143 @@ fun HomeScreen(
             onOpenAll = onOpenAll,
             onOpenFavorites = onOpenFavorites,
             onOpenHistory = onOpenHistory,
+            onToggleDrawer = onToggleDrawer,
+            drawerOpen = drawerOpen,
             searchFocusRequester = searchFocus,
         )
-        when {
-            state.isLoading -> LoadingState(isTv, Modifier.fillMaxWidth().weight(1f))
-            state.hasError -> ErrorState(isTv, viewModel::load, Modifier.fillMaxWidth().weight(1f))
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(if (isTv) 240.dp else 150.dp),
-                state = gridState,
-                contentPadding = PaddingValues(
-                    start = if (isTv) 32.dp else 16.dp,
-                    end = if (isTv) 32.dp else 16.dp,
-                    top = 4.dp,
-                    bottom = 28.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth().weight(1f).testTag(TestTags.HOME_GRID),
+        if (isTv) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag(TestTags.HOME_GRID),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
-                    FilterRow(
+                homeSections(
+                    state = state,
+                    isTv = true,
+                    onOpenCategory = onOpenCategory,
+                    onOpenCountry = onOpenCountry,
+                    onOpenChannel = onOpenChannel,
+                )
+            }
+        } else {
+            BrowsePanel(
+                isTv = false,
+                title = stringResource(R.string.browse_title),
+                subtitle = compactChannelCount(state.totalChannels),
+                subtitleSize = 9.sp,
+                filter = state.filter,
+                onFilter = viewModel::setFilter,
+                channels = state.featured,
+                totalCount = state.featuredCount,
+                isLoading = state.isLoading,
+                hasError = state.hasError,
+                favorites = state.favorites,
+                failed = state.failed,
+                deviceVerified = state.deviceVerified,
+                currentChannelId = null,
+                onReload = viewModel::load,
+                onOpenChannel = onOpenChannel,
+                onToggleFavorite = viewModel::toggleFavorite,
+                onSearch = onOpenSearch,
+                onCategories = onOpenCategoryPicker,
+                onFavorites = onOpenFavorites,
+                onSettings = onOpenSettings,
+                onInfo = onOpenAbout,
+                onExit = onRequestExit,
+                modifier = Modifier.weight(1f),
+                listTag = TestTags.HOME_GRID,
+                rowTag = TestTags.HOME_CHANNEL,
+                channelsLabel = stringResource(R.string.home_featured),
+                leadingContent = {
+                    homeSections(
                         state = state,
-                        isTv = isTv,
-                        onFilter = viewModel::setFilter,
+                        isTv = false,
+                        onOpenCategory = onOpenCategory,
+                        onOpenCountry = onOpenCountry,
+                        onOpenChannel = onOpenChannel,
                     )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "section-indonesia") {
-                    SectionHeader(text = stringResource(R.string.home_indonesia), isTv = isTv)
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "indonesia-row") {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.testTag(TestTags.HOME_INDONESIA),
-                    ) {
-                        items(state.indonesia, key = { "indonesia-${it.id}" }) { channel ->
-                            ChannelTile(
-                                channel = channel,
-                                isTv = isTv,
-                                isFavorite = false,
-                                hasFailed = false,
-                                isDeviceVerified = channel.id in state.deviceVerified,
-                                onClick = { onOpenChannel(channel) },
-                                modifier = Modifier
-                                    .width(if (isTv) 210.dp else 150.dp)
-                                    .testTag(TestTags.HOME_CHANNEL),
-                            )
-                        }
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "section-categories") {
-                    SectionHeader(text = stringResource(R.string.home_categories), isTv = isTv)
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "category-chips") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(state.categories, key = { "category-chip-${it.id}" }) { category ->
-                            LumenChip(
-                                text = category.name,
-                                selected = false,
-                                isTv = isTv,
-                                accent = categoryAccent(category.id),
-                                onClick = { onOpenCategory(category.id) },
-                            )
-                        }
-                    }
-                }
-                itemsIndexed(
-                    items = state.categories,
-                    key = { _, category -> "category-${category.id}" },
-                ) { _, category ->
-                    CategoryTile(
-                        category = category,
-                        isTv = isTv,
-                        onClick = { onOpenCategory(category.id) },
-                        modifier = Modifier.testTag(TestTags.CATEGORY_TILE),
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "section-countries") {
-                    SectionHeader(text = stringResource(R.string.home_countries), isTv = isTv)
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "country-chips") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(state.countries.take(COUNTRY_CHIP_LIMIT), key = { "country-chip-${it.code}" }) {
-                            LumenChip(
-                                text = it.name,
-                                selected = false,
-                                isTv = isTv,
-                                accent = LumenColors.Sky,
-                                onClick = { onOpenCountry(it.code) },
-                            )
-                        }
-                    }
-                }
-                itemsIndexed(
-                    items = state.countries,
-                    key = { _, country -> "country-${country.code}" },
-                ) { _, country ->
-                    CountryTile(
-                        country = country,
-                        isTv = isTv,
-                        onClick = { onOpenCountry(country.code) },
-                        modifier = Modifier.testTag(TestTags.COUNTRY_TILE),
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "section-featured") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SectionHeader(
-                            text = stringResource(R.string.home_featured),
-                            isTv = isTv,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ActionButton(isTv = isTv, onClick = onOpenAll) {
-                            Text(
-                                text = stringResource(
-                                    R.string.home_action_all_count,
-                                    state.featuredCount,
-                                ),
-                            )
-                        }
-                    }
-                }
-                if (state.featured.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "featured-empty") {
-                        Box(modifier = Modifier.fillMaxWidth().height(220.dp)) {
-                            VerifiedEmptyState(
-                                isTv = isTv,
-                                onShowAll = { viewModel.setFilter(ChannelFilter.ALL) },
-                            )
-                        }
-                    }
-                } else {
-                    itemsIndexed(
-                        items = state.featured,
-                        key = { _, channel -> "featured-${channel.id}" },
-                    ) { _, channel ->
-                        ChannelTile(
-                            channel = channel,
-                            isTv = isTv,
-                            isFavorite = false,
-                            hasFailed = false,
-                            isDeviceVerified = channel.id in state.deviceVerified,
-                            onClick = { onOpenChannel(channel) },
-                            modifier = Modifier.testTag(TestTags.HOME_CHANNEL),
-                        )
-                    }
-                }
+                },
+            )
+        }
+    }
+}
+
+private fun LazyListScope.homeSections(
+    state: HomeUiState,
+    isTv: Boolean,
+    onOpenCategory: (String) -> Unit,
+    onOpenCountry: (String) -> Unit,
+    onOpenChannel: (Channel) -> Unit,
+) {
+    item(key = "section-indonesia") {
+        SectionLabel(
+            text = stringResource(R.string.home_indonesia),
+            trailing = stringResource(R.string.channel_count, state.indonesia.size),
+            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+        )
+    }
+    item(key = "indonesia-row") {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(TestTags.HOME_INDONESIA),
+        ) {
+            items(state.indonesia, key = { "indonesia-${it.id}" }) { channel ->
+                ChannelCard(
+                    channel = channel,
+                    isTv = isTv,
+                    isFavorite = channel.id in state.favorites,
+                    hasFailed = channel.id in state.failed,
+                    isDeviceVerified = channel.id in state.deviceVerified,
+                    onClick = { onOpenChannel(channel) },
+                    modifier = Modifier
+                        .width(if (isTv) 190.dp else 150.dp)
+                        .testTag(TestTags.HOME_CHANNEL),
+                )
+            }
+        }
+    }
+    item(key = "section-categories") {
+        SectionLabel(
+            text = stringResource(R.string.home_categories),
+            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+        )
+    }
+    item(key = "category-row") {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(state.categories, key = { "category-${it.id}" }) { category ->
+                CategoryTile(
+                    category = category,
+                    isTv = isTv,
+                    onClick = { onOpenCategory(category.id) },
+                    modifier = Modifier
+                        .width(if (isTv) 190.dp else 150.dp)
+                        .testTag(TestTags.CATEGORY_TILE),
+                )
+            }
+        }
+    }
+    item(key = "section-countries") {
+        SectionLabel(
+            text = stringResource(R.string.home_countries),
+            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+        )
+    }
+    item(key = "country-row") {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(state.countries.take(COUNTRY_LIMIT), key = { "country-${it.code}" }) { country ->
+                CountryTile(
+                    country = country,
+                    isTv = isTv,
+                    onClick = { onOpenCountry(country.code) },
+                    modifier = Modifier
+                        .width(if (isTv) 190.dp else 150.dp)
+                        .testTag(TestTags.COUNTRY_TILE),
+                )
             }
         }
     }
@@ -253,212 +349,174 @@ private fun HomeHero(
     onOpenAll: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
+    onToggleDrawer: (() -> Unit)?,
+    drawerOpen: Boolean,
     searchFocusRequester: FocusRequester,
 ) {
     val actionsScroll = rememberScrollState()
-    val showActionsFade by remember {
-        derivedStateOf { actionsScroll.canScrollForward }
-    }
-    Box(
+    val showActionsFade by remember { derivedStateOf { actionsScroll.canScrollForward } }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        LumenColors.Gold.copy(alpha = 0.26f),
-                        LumenColors.Sky.copy(alpha = 0.12f),
-                        LumenColors.Background,
-                    ),
-                ),
+            .padding(
+                start = if (isTv) 24.dp else 16.dp,
+                end = if (isTv) 24.dp else 16.dp,
+                top = if (isTv) 18.dp else 12.dp,
+                bottom = 8.dp,
             )
             .testTag(TestTags.HOME_HERO),
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(if (isTv) 220.dp else 140.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(LumenColors.Gold.copy(alpha = 0.22f), LumenColors.Background.copy(alpha = 0f)),
-                    ),
-                ),
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(
-                start = if (isTv) 32.dp else 16.dp,
-                end = if (isTv) 32.dp else 16.dp,
-                top = if (isTv) 24.dp else 14.dp,
-                bottom = 14.dp,
-            ),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        color = LumenColors.TextPrimary,
-                        style = MaterialTheme.typography.headlineMedium,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.app_name),
+                color = LumenColors.TextPrimary,
+                fontSize = if (isTv) 26.sp else 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            StatusPill(
+                text = if (isTv) {
+                    stringResource(
+                        R.string.home_hero_stats,
+                        state.totalChannels,
+                        state.verifiedChannels,
+                        state.geoChannels,
                     )
-                    Text(
-                        text = stringResource(R.string.app_tagline),
-                        color = LumenColors.TextSecondary,
-                        style = MaterialTheme.typography.bodyMedium,
+                } else {
+                    stringResource(
+                        R.string.home_hero_stats_compact,
+                        state.totalChannels,
+                        state.verifiedChannels,
+                        state.geoChannels,
                     )
-                }
-                if (state.totalChannels > 0) {
+                },
+                color = LumenColors.Accent,
+            )
+            if (onToggleDrawer != null) {
+                Spacer(Modifier.width(8.dp))
+                ActionButton(isTv, onToggleDrawer) {
                     Text(
                         text = stringResource(
-                            R.string.home_hero_stats,
-                            state.totalChannels,
-                            state.verifiedChannels,
-                            state.geoChannels,
+                            if (drawerOpen) R.string.browse_close else R.string.browse_open,
                         ),
-                        color = LumenColors.Gold,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Surface(
-                onClick = onOpenSearch,
-                shape = RoundedCornerShape(50),
-                color = LumenColors.Surface,
-                modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester),
+        }
+        Text(
+            text = stringResource(R.string.app_tagline),
+            color = LumenColors.TextSecondary,
+            fontSize = 12.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            onClick = onOpenSearch,
+            shape = LumenShapes.Pill,
+            color = LumenColors.Panel,
+            modifier = Modifier
+                .fillMaxWidth(if (isTv) 0.6f else 1f)
+                .focusRequester(searchFocusRequester),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = LumenColors.Gold,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.home_search_hint),
-                        color = LumenColors.TextSecondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(actionsScroll),
-                ) {
-                    ActionButton(isTv = isTv, onClick = onOpenAll) {
-                        Text(
-                            text = stringResource(
-                                R.string.home_action_all_count,
-                                state.totalChannels,
-                            ),
-                        )
-                    }
-                    ActionButton(isTv = isTv, onClick = onOpenFavorites) {
-                        Text(
-                            text = stringResource(
-                                R.string.home_action_favorites_count,
-                                state.favoritesCount,
-                            ),
-                        )
-                    }
-                    ActionButton(isTv = isTv, onClick = onOpenHistory) {
-                        Text(
-                            text = stringResource(
-                                R.string.home_action_history_count,
-                                state.historyCount,
-                            ),
-                        )
-                    }
-                    // Keeps the last pill clear of the fade so it stays fully readable.
-                    Spacer(Modifier.width(28.dp))
-                }
-                if (showActionsFade) {
-                    // matchParentSize keeps the overlay at the pill row's height;
-                    // fillMaxHeight alone would stretch the hero to the whole screen
-                    // and push the channel grid out of view.
-                    Box(modifier = Modifier.matchParentSize()) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .fillMaxHeight()
-                                .width(28.dp)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.Transparent, LumenColors.Background),
-                                    ),
-                                )
-                                .testTag(TestTags.HOME_ACTIONS_FADE),
-                        )
-                    }
-                }
-            }
-            if (isTv) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.tv_hint),
-                    color = LumenColors.TextSecondary,
-                    style = MaterialTheme.typography.labelMedium,
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = LumenColors.Accent,
+                    modifier = Modifier.size(16.dp),
                 )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.home_search_hint),
+                    color = LumenColors.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(actionsScroll),
+            ) {
+                HomeActionPill(
+                    text = stringResource(R.string.home_action_all_count, state.totalChannels),
+                    selected = state.filter == ChannelFilter.ALL,
+                    isTv = isTv,
+                    onClick = onOpenAll,
+                )
+                HomeActionPill(
+                    text = stringResource(
+                        R.string.home_action_favorites_count,
+                        state.favoritesCount,
+                    ),
+                    selected = false,
+                    isTv = isTv,
+                    onClick = onOpenFavorites,
+                )
+                HomeActionPill(
+                    text = stringResource(
+                        R.string.home_action_history_count,
+                        state.historyCount,
+                    ),
+                    selected = false,
+                    isTv = isTv,
+                    onClick = onOpenHistory,
+                )
+                Spacer(Modifier.width(28.dp))
+            }
+            if (showActionsFade) {
+                Box(modifier = Modifier.matchParentSize()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(28.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, LumenColors.Background),
+                                ),
+                            )
+                            .testTag(TestTags.HOME_ACTIONS_FADE),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FilterRow(
-    state: HomeUiState,
+private fun HomeActionPill(
+    text: String,
+    selected: Boolean,
     isTv: Boolean,
-    onFilter: (ChannelFilter) -> Unit,
+    onClick: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LumenChip(
-            text = stringResource(R.string.filter_verified),
-            selected = state.filter == ChannelFilter.VERIFIED,
-            isTv = isTv,
-            onClick = { onFilter(ChannelFilter.VERIFIED) },
-            accent = LumenColors.Teal,
-            modifier = Modifier.testTag(TestTags.FILTER_VERIFIED),
-        )
-        LumenChip(
-            text = stringResource(R.string.filter_indonesia),
-            selected = state.filter == ChannelFilter.INDONESIA,
-            isTv = isTv,
-            onClick = { onFilter(ChannelFilter.INDONESIA) },
-            accent = LumenColors.Gold,
-            modifier = Modifier.testTag(TestTags.FILTER_INDONESIA),
-        )
-        LumenChip(
-            text = stringResource(R.string.filter_all),
-            selected = state.filter == ChannelFilter.ALL,
-            isTv = isTv,
-            onClick = { onFilter(ChannelFilter.ALL) },
-            modifier = Modifier.testTag(TestTags.FILTER_ALL),
+    val accent = if (selected) LumenColors.Green else LumenColors.Primary
+    Surface(
+        onClick = onClick,
+        shape = LumenShapes.Pill,
+        color = accent.copy(alpha = if (selected) 0.95f else 0.28f),
+        border = BorderStroke(1.dp, LumenColors.Accent.copy(alpha = 0.35f)),
+    ) {
+        Text(
+            text = text,
+            color = if (selected) LumenColors.BackgroundDeep else LumenColors.TextLight,
+            fontSize = if (isTv) 13.sp else 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
 }
 
-@Composable
-private fun SectionHeader(text: String, isTv: Boolean, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        color = LumenColors.TextPrimary,
-        style = if (isTv) {
-            MaterialTheme.typography.titleLarge
-        } else {
-            MaterialTheme.typography.titleMedium
-        },
-        modifier = modifier.padding(top = 8.dp, bottom = 2.dp),
-    )
-}
-
-private const val COUNTRY_CHIP_LIMIT = 40
+private val DRAWER_WIDTH = 330.dp
+private const val COUNTRY_LIMIT = 30

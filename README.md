@@ -9,62 +9,74 @@ sepuluh playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar 
 dibuka tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata dan diberi status
 per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi jaringan Indonesia), atau `dead`.
 
-## Fitur v1.3.2
+## Tata letak v2.0.0
 
-- Beranda dengan hero bergradien, statistik katalog, kolom pencarian, section Indonesia,
-  chip kategori dan negara (chip Indonesia di urutan depan), serta daftar channel pilihan.
+Versi 2.0.0 menata ulang seluruh antarmuka mengikuti satu sistem visual dengan dua tata
+letak. Di TV, daftar channel berada di drawer sisi kanan selebar 330 dp yang bisa dibuka dan
+ditutup; di HP daftar yang sama menjadi layar penuh. Pemutar selalu penuh layar dengan bar
+atas dan bar bawah yang identik di kedua perangkat.
+
+- Splash: logo di tengah, progress, label versi, dan status koneksi. Katalog dibaca dari
+  aset selama splash (minimal 2 detik) sehingga beranda langsung siap.
+- Hero beranda: tagline mendapat baris sendiri dan pill statistik di HP memakai bentuk
+  ringkas "13562 · 9421 ok · 1040 geo", sehingga judul dan tagline tidak terpotong pada
+  360 dp; TV tetap memakai bentuk panjang.
+- Pemutar: video penuh layar, overlay kontrol muncul saat tap atau OK dan hilang setelah 4
+  detik.
+  - Bar atas 60 dp dengan gradien gelap: tombol kembali 40 dp, nama channel 16 sp satu baris
+    dengan ellipsis, lalu tombol volume, kualitas, PiP, dan kunci layar 40 dp berjarak 8 dp.
+  - Bar bawah 60 dp dengan gradien gelap: rasio aspek, channel sebelumnya, putar atau jeda
+    48 dp bulat, channel berikutnya, layar penuh, dan daftar putar; ikon 44 dp berjarak 16 dp.
+  - Badge tetap di kanan atas: pil rasio (#0070FF), audio (#4ADE80), kualitas (#38BDF8),
+    logo 28 dp, dan nama channel 14 sp #D4E4FA.
+  - Indikator gestur: panel kaca membulat, ikon 20 dp, bar vertikal 6x64 dp dengan latar
+    putih 20 persen dan isi cyan #00E5FF, persen 11 sp di bawah; hilang setelah 2 detik.
+  - Panel error: panel kaca dengan ikon 36 dp, pesan 15 sp, detail 11 sp #CBD5E1, tombol
+    Muat Ulang dan Saluran Berikutnya 13 sp.
+  - Kunci layar menyembunyikan semua kontrol dan menahan tombol Back sampai dibuka lewat
+    tombol Buka kunci.
+  - Daftar putar membuka drawer channel di dalam pemutar (330 dp di TV, layar penuh di HP)
+    untuk pindah channel tanpa keluar dari pemutar.
+- Drawer daftar channel: header dua baris berisi logo, judul, jam digital, lalu tombol
+  kategori, cari, favorit, pengaturan, dan daya 34 dp. Judul dan subjudul header memakai
+  teks pendek (misalnya "Daftar" dan "13,5 rb channel") sehingga tidak pernah terpotong
+  dengan elipsis pada 330, 360, 411, maupun 960 dp. Rel ikon 52 dp (cari, muat ulang,
+  kategori, favorit, pengaturan, info, keluar) menampilkan ikon 22 dp saja di TV; label
+  rel hanya dirender bila rel dilebarkan (`showLabels`), dan setiap ikon tetap punya
+  content description. Isi berupa pil
+  kategori yang bisa digeser, toggle Acara live, grup favorit, chip server, banner edit
+  favorit, lalu daftar channel dengan tarik untuk muat ulang, indikator memuat, dan teks
+  error.
+- Baris channel: logo 54x40 dp, nama 14 sp putih, badge server 8.5 sp #7DD3FC, subjudul
+  11 sp #CBD5E1, badge sedang diputar 9.5 sp, ikon favorit 15 dp, chevron 14 dp, tombol hapus
+  34 dp saat mode edit, dan garis sorot cyan pada baris aktif.
+- Dialog: pilih kategori, tentang, pengaturan (termasuk periksa pembaruan), konfirmasi
+  keluar, dan pembaruan tersedia. Tombol Back di beranda membuka konfirmasi keluar.
+- Palet: latar #0B1626, panel #122131, primer #008BBB, primer gelap #007AA5 dan #006B99,
+  aksen #38BDF8, cyan #00E5FF, hijau #4ADE80, biru #0070FF, teks sekunder #CBD5E1, teks
+  terang #D4E4FA, biru muda #7DD3FC, merah lembut #FCA5A5, merah #EF4444. Radius 8, 10, 12,
+  24, 28 dp dan 99 dp untuk pil.
+
+## Fitur yang dipertahankan
+
 - Filter Terverifikasi aktif secara bawaan dan menampilkan channel `ok` maupun `geo`.
-  Toggle berisi Terverifikasi, Indonesia, dan Semua. Channel geo memakai badge emas
-  "Perlu jaringan Indonesia" (atau "Akses terbatas" untuk host non-Indonesia), sedangkan
-  channel ok memakai badge Terverifikasi.
+  Toggle berisi Terverifikasi, Indonesia, dan Semua. Channel geo memakai badge merah lembut
+  "Perlu jaringan Indonesia" (atau "Akses terbatas" untuk host non-Indonesia), channel ok
+  memakai badge Terverifikasi biru, dan channel dengan bukti putar lokal memakai badge hijau
+  "Jalan di perangkat ini".
 - Verifikasi lokal perangkat: setelah sebuah channel benar-benar diputar minimal 5 detik
   tanpa error, aplikasi menyimpan `channelId`, `streamUrl`, dan `verifiedAt` di DataStore.
-  Channel itu memakai badge hijau "Jalan di perangkat ini" sebagai status utama (badge geo
-  tetap tampil sebagai informasi di bawahnya) dan didahulukan di section Indonesia serta di
-  daftar filter Terverifikasi. Penanda tidak pernah dibuat hanya karena URL valid.
-  Penanda bisa dihapus lewat tombol "Lupakan status perangkat" di kontrol player, yang bisa
-  dijangkau D-pad di TV.
-- Kontrol player ditata ulang: tombol Kembali, Favorit, dan Perkecil berada di baris atas,
-  judul channel berada di bawahnya dengan lebar maksimum dan ellipsis, dan area atas memakai
-  scrim gradien supaya tidak menabrak watermark siaran. Chip kualitas yang aktif terisi penuh
-  dan satu-satunya elemen yang menulis "Sedang diputar"; baris chip bisa digeser bila stream
-  lebih dari tiga.
-- Baris pil Semua/Favorit/Riwayat di beranda memberi fade di tepi kanan saat masih bisa
-  digeser, sehingga pil terakhir tidak terlihat terpotong. Overlay fade memakai
-  `matchParentSize`, jadi tingginya mengikuti baris pil dan hero tidak pernah memanjang
-  menutupi grid channel.
-- Kartu channel dengan logo bulat, nama, negara, badge kualitas, dan badge status. Saat logo
-  kosong atau gagal dimuat, kartu menampilkan avatar inisial berwarna, bukan lingkaran hitam.
-  Fokus D-pad di TV diperjelas dengan skala dan aksen warna.
-- Daftar channel per kategori dan per negara, pencarian nama channel dan nama alternatif
-  (kolom pencarian otomatis fokus, cocok untuk keyboard TV maupun HP).
-- Favorit dan riwayat tonton disimpan lokal memakai SharedPreferences.
-- Player Media3 ExoPlayer: kontrol overlay yang muncul saat layar disentuh atau OK ditekan
-  dan hilang otomatis setelah 4 detik, pemilihan stream, serta pindah otomatis ke stream
-  cadangan. Indikator kecil "Mencoba stream lain…" muncul saat fallback berjalan. Stream
-  terakhir yang mencapai state siap diingat per channel di DataStore dan dicoba lebih dulu
-  pada pemutaran berikutnya. Bila semua stream gagal, muncul pesan ramah dan tombol Coba lagi.
-- Gestur player di HP: geser vertikal di separuh kiri mengubah kecerahan, separuh kanan
-  mengubah volume. Indikator kecil berisi ikon, persentase, dan bar tipis muncul saat
-  digeser dan hilang setelah 2 detik; tap tetap menampilkan atau menyembunyikan kontrol.
-  Di TV tidak ada gestur sentuh, jadi slider kecerahan dan volume tetap ada di panel
-  kontrol dan bisa diatur D-pad.
-- Rotasi HP memakai `SCREEN_ORIENTATION_SENSOR`, sehingga layar tetap mengikuti sensor
-  walau rotasi otomatis di pengaturan HP dimatikan. Player TV tetap
-  `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`.
-- APK release diperkecil dengan R8 (`isMinifyEnabled` + `isShrinkResources`) dan katalog
-  disimpan sebagai gzip (`assets/channels.json.gzip`), didekompres sekali ke cache internal
-  saat pertama dibuka lalu dibaca offline. Ekstensi `.gzip` dipakai karena aapt2 otomatis
-  mendekompres aset berakhiran `.gz` saat packaging, sehingga payload tidak akan tetap
-  terkompres di APK.
-- Minimize ala picture-in-picture di setiap perangkat yang melaporkan
-  `FEATURE_PICTURE_IN_PICTURE`, termasuk Android TV / Google TV: tombol Perkecil berikon di
-  kontrol player, masuk PiP otomatis saat menekan Home (API 31+ memakai auto-enter, versi
-  lama memakai `onUserLeaveHint`), rasio 16:9 dengan source rect hint video. Saat PiP,
-  playback lanjut dan overlay kontrol/slider disembunyikan. Expand mengembalikan full screen
-  dengan channel dan posisi playback yang sama; menutup PiP menghentikan playback dan
-  melepas player. Tombol hanya disembunyikan bila fitur itu tidak ada, tanpa crash.
-- Satu codebase, dua layout: Compose for TV (`androidx.tv:tv-material`) dan Material3.
+  Channel itu didahulukan di section Indonesia serta di daftar filter Terverifikasi dan bisa
+  dilupakan lewat tombol "Lupakan" di baris aksi pemutar.
+- Pencarian nama channel dan nama alternatif, favorit dan riwayat tonton lokal, daftar per
+  kategori dan per negara, serta bagian Indonesia di beranda.
+- Player Media3 ExoPlayer: pemilihan stream, pindah otomatis ke stream cadangan dengan
+  indikator "Mencoba stream lain…", ingatan stream terakhir yang berhasil per channel,
+  pesan gagal total beserta Muat Ulang, gestur kecerahan (kiri) dan volume (kanan) di HP,
+  slider kecerahan dan volume yang bisa diatur D-pad di TV, rotasi sensor,
+  picture-in-picture lewat tombol dan tombol Home, serta pergantian channel sebelumnya dan
+  berikutnya dari daftar putar.
+- APK release memakai R8 dan katalog gzip; tanpa login, iklan, atau analytics.
 
 ## Sumber data
 
@@ -188,7 +200,7 @@ sehingga ikut terunggah.
 | Coil | 2.7.0 |
 | compileSdk / targetSdk | 35 |
 | minSdk | 24 |
-| versionCode / versionName | 6 / 1.3.2 |
+| versionCode / versionName | 7 / 2.0.0 |
 
 `minSdk 24` dipilih karena Compose, Media3, dan Compose for TV mendukung API 21+, sementara
 Android TV yang masih dipakai sehari-hari umumnya API 24+. `compileSdk`/`targetSdk 35`
@@ -319,9 +331,13 @@ izinkan pemasangan dari sumber tidak dikenal.
   expand), fallback otomatis ke stream berikutnya dengan indikator "Mencoba stream lain",
   ingatan stream terakhir yang berhasil di DataStore, pesan gagal total beserta tombol coba
   lagi, badge "Jalan di perangkat ini" di beranda beserta penghapusannya lewat tombol player,
-  chip kualitas aktif yang unik dan baris chip yang bisa digeser, serta pemutaran channel
-  terverifikasi dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional memakai
-  media lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
+  chip kualitas aktif yang unik dan baris chip yang bisa digeser, tampilan splash, drawer
+  kanan di TV tanpa label rel, header drawer yang tidak terpotong pada 330/360/411/960 dp
+  (diukur dari `hasVisualOverflow` hasil `onTextLayout`, dengan kasus kontrol 200 karakter
+  yang memang harus terdeteksi), tepat satu node judul, bar atas dan bar bawah pemutar,
+  serta pemutaran channel terverifikasi
+  dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional memakai media
+  lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 
 ## CI
 

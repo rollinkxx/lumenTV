@@ -53,6 +53,7 @@ class PlayerActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var playerView: PlayerView
     private lateinit var overlayView: ComposeView
+    private var immersive = true
 
     private val stopRunnable = Runnable {
         if (!isInPictureInPictureMode && !pictureInPicture.value) viewModel.onHostStop()
@@ -105,6 +106,7 @@ class PlayerActivity : ComponentActivity() {
                         isInPictureInPicture = pictureInPicture.value,
                         onMinimize = if (canMinimize) ::enterMinimized else null,
                         onReadyForPictureInPicture = ::refreshPictureInPictureParams,
+                        onToggleFullscreen = ::toggleImmersive,
                         onClose = { finish() },
                     )
                 }
@@ -208,6 +210,19 @@ class PlayerActivity : ComponentActivity() {
             builder.setAutoEnterEnabled(true)
         }
         return builder.build()
+    }
+
+    /** Switches between immersive full screen and visible system bars. */
+    private fun toggleImmersive() {
+        immersive = !immersive
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (immersive) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     private fun hideOverlay() {

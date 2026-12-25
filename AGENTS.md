@@ -20,7 +20,7 @@ Peta direktori:
 | `tools/test_fetch_channels.py` | unit test Python untuk parsing M3U, dedupe, dan penerapan health |
 | `.github/workflows/stream-health.yml` | probe 4 shard mingguan/manual, artifact health |
 | `app/src/main/java/com/rollinkxx/lumentv/data` | pembacaan katalog, indeks kategori/negara, favorit dan riwayat |
-| `app/src/main/java/com/rollinkxx/lumentv/ui` | layar Compose: home, list, search, player, komponen |
+| `app/src/main/java/com/rollinkxx/lumentv/ui` | layar Compose: home, list, search, player, browse (drawer/panel), splash, dialogs, komponen |
 | `app/src/test` | unit test JVM, termasuk validasi aset katalog asli dan penanda verifikasi lokal |
 | `app/src/androidTest` | instrumented test HLS lokal + `RealStreamPlaybackTest` dengan internet nyata |
 | `tools/fetch_channels.py` | regenerate katalog, deterministik |
@@ -55,6 +55,77 @@ Aturan tetap dari pemilik repo:
   dan hanya muncul sebagai file sementara di runner.
 
 ## Fakta yang sudah diverifikasi
+
+- v2.0.0 memakai versionCode 7 dan versionName 2.0.0. APK release unsigned lokal
+  4.145.968 byte, satu `classes.dex` 4.177.424 byte (terkompresi 1.981 byte di zip karena
+  R8), dan aset `channels.json.gzip` 1.191.071 byte; total isi zip 6.204.202 byte, masih di
+  bawah batas 8 MB.
+- Tata letak 2.0.0: `ui/browse/BrowsePanel.kt` adalah satu-satunya permukaan daftar channel.
+  Di TV dipakai sebagai drawer kanan 330 dp dengan rel ikon 52 dp (header logo, tombol
+  kategori/cari/favorit/pengaturan/daya 34 dp, jam digital); di HP panel yang sama menjadi
+  layar penuh tanpa rel. `HomeScreen` di TV menampilkan hero + grid kiri dan drawer terbuka
+  secara bawaan (bisa ditutup lewat tombol di hero), di HP hero + panel penuh.
+  `ChannelListScreen` memakai panel yang sama (TV: panel 330 dp di kanan, HP: layar penuh).
+- Tag uji yang dipakai bersama tetap satu per layar: pil `FILTER_*` hanya ada di panel
+  (TV beranda: panel drawer; HP: panel penuh; layar daftar: panel), sehingga
+  `onNodeWithTag(FILTER_INDONESIA)` tidak pernah menemukan dua node. `CHANNEL_GRID` dan
+  `CHANNEL_TILE` dipasang pada LazyColumn dan ChannelRow di panel, baik TV maupun HP.
+  `HOME_GRID` adalah LazyColumn kiri di TV dan LazyColumn panel di HP; `HOME_INDONESIA`
+  adalah LazyRow kartu channel di dalamnya.
+- Tag baru: `HOME_DRAWER`, `DRAWER_CLOSE`, `SPLASH`, `PLAYER_TOP_BAR`, `PLAYER_BOTTOM_BAR`,
+  `PLAYER_BADGE`, `PLAYER_LOCK`, `PLAYER_UNLOCK`, `PLAYER_PLAYLIST`, `PLAYER_NEXT_CHANNEL`,
+  `CHANNEL_ROW`.
+- Splash aktif di `LumenRoot` (bukan di MainActivity): katalog dibaca selama splash dengan
+  durasi minimal 2.000 ms, status koneksi dari `ConnectivityManager`, versi dari
+  PackageManager (`AppInfo`). MainActivity hanya memanggil `LumenTheme { LumenRoot(isTv) }`.
+- Pemutar 2.0.0: root Compose wajib transparan (tanpa `background(Color.Black)`) karena
+  `PlayerView` berada di belakang `ComposeView`; latar hitam datang dari shutter PlayerView
+  dan window activity. Bar atas 60 dp (kembali, judul 16 sp satu baris, volume, kualitas,
+  PiP, kunci; tombol 40 dp jarak 8 dp), bar bawah 60 dp (rasio, sebelumnya, putar/jeda 48 dp,
+  berikutnya, layar penuh, daftar putar; ikon 44 dp), badge tetap kanan atas dengan pil
+  rasio/audio/kualitas + logo 28 dp + nama channel, indikator gestur kaca 6x64 dp cyan, dan
+  panel error kaca dengan Muat Ulang/Saluran Berikutnya. Fokus awal TV di tombol kembali
+  supaya keyevent 23 bisa menampilkan kontrol lagi setelah auto-hide.
+- Tombol daftar putar pemutar membuka `BrowsePanel` berisi `PlayerUiState.playlist`
+  (channel Terverifikasi/geo + penanda lokal, dihitung sekali per channel dari katalog yang
+  sudah di-cache). Channel sebelumnya/berikutnya dan pemilihan dari drawer memakai
+  `openChannel()` pada PlayerViewModel yang sama, jadi activity tidak dibuat ulang.
+- Dialog berada di `ui/dialogs/AppDialogs.kt` dan dirender sekali di `LumenNavHost`:
+  kategori, tentang, pengaturan (termasuk periksa pembaruan lewat
+  `https://api.github.com/repos/rollinkxx/lumenTV/releases/latest`), konfirmasi keluar, dan
+  pembaruan tersedia. Tombol Back di route `home` membuka konfirmasi keluar; route lain
+  memakai popBackStack biasa.
+- Header drawer 2.0.0 memakai dua baris: baris 1 logo + judul + jam, baris 2 tombol aksi
+  34 dp. `BrowseHeader` menandai judul dengan `BROWSE_TITLE` dan subjudul dengan
+  `BROWSE_SUBTITLE`; `BrowseRail` menandai tiap item dengan `BROWSE_RAIL_ITEM` dan hanya
+  merender label bila `showLabels = true` (default false, jadi rel TV hanya ikon 22 dp dengan
+  content description). Angka panjang diringkas oleh `compactChannelCount` ("13,5 rb
+  channel"); subjudul daftar HP memakai `list_stats` pada 9 sp. `BrowseHeaderLayoutTest`
+  merender header pada 330, 360, 411, dan 960 dp serta memastikan `hasVisualOverflow` false
+  untuk judul dan subjudul, jumlah node `BROWSE_TITLE` tepat satu, teksnya persis nama
+  kategori, dan rel tanpa label. Penting: `hasVisualOverflow` diambil dari callback
+  `onTextLayout` milik `Text` yang benar-benar dipakai menggambar (parameter
+  `onTitleLayout`/`onSubtitleLayout` di `BrowseHeader`), bukan dari snapshot semantik
+  `GetTextLayoutResult`. Snapshot semantik memberi positif palsu (teks "Daftar" dan "Umum"
+  dilaporkan overflow padahal tidak terpotong di screenshot), sehingga assertion overflow
+  tidak boleh memakai jalur itu. Kasus kontrol 200 karakter (`aDeliberatelyLongTitleIsReportedAsOverflowing`)
+  membuktikan deteksi tetap menandai teks yang benar-benar terpotong.
+  `LayoutEvidenceTest` hanya mengunci teks header persis (judul "Daftar" dan subjudul
+  "13,5 rb channel") di layar nyata; pengukuran overflow-nya ada di test komponen. Di artifact run 51771387816 judul daftar HP terbaca "Umum"
+  (satu teks), jadi laporan "Uumum" tidak bisa direproduksi; test baru mengunci teks persis
+  dan jumlah node.
+- Hero beranda 2.0.0 menaruh tagline di baris sendiri (bukan di kolom berbagi dengan pill
+  statistik). Pill statistik HP memakai `home_hero_stats_compact` ("13562 · 9421 ok · 1040
+  geo"); TV tetap memakai `home_hero_stats` penuh. Alasannya: pada 360 dp judul "LumenTV"
+  dan tagline sempat terpotong elipsis.
+- `run-instrumented-tests.sh` (AVD HP saja) memeriksa fokus jendela dengan membuka Settings
+  sebelum test. Bila `mCurrentFocus` tidak berpindah (logcat: "Unknown focus tokens, dropping
+  reportFocusChanged" setelah ANR launcher saat boot), emulator di-reboot sekali lalu probe
+  diulang; hasilnya dicatat di `artifacts/focus-phone.log`. Pada run 51771387816 probe
+  melaporkan `focus=stuck`, reboot berhasil, dan semua screenshot lolos.
+
+- Lint menolak `java.time` (`DateTimeFormatter`, `LocalTime`) karena minSdk 24; jam digital
+  memakai `SimpleDateFormat` + `Date`.
 
 - Sandbox pengembangan tidak punya JDK/Android SDK, tetapi bisa dipasang untuk debugging:
   `sudo apt-get install -y openjdk-21-jdk-headless unzip curl`, lalu command line tools

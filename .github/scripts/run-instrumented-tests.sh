@@ -46,6 +46,45 @@ adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
 adb shell settings put global animator_duration_scale 0 || true
 
+# A launcher ANR during boot can leave window focus stuck on the launcher
+# ("Unknown focus tokens, dropping reportFocusChanged" in logcat). Every
+# app-focus screenshot then fails even though the app is drawn on screen, so
+# probe focus with the Settings activity and reboot once when it is broken.
+focus_probe() {
+  adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1 || return 1
+  sleep 3
+  adb shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*android.settings"
+}
+focus_log="artifacts/focus-${device_name}.log"
+if [ "$device_name" != "phone" ]; then
+  # Only the phone AVD loads the launcher widget stack that ANRs during boot.
+  echo "focus=not-probed" > "$focus_log"
+elif focus_probe; then
+  echo "focus=ok" > "$focus_log"
+else
+  echo "focus=stuck before tests, rebooting emulator" > "$focus_log"
+  adb reboot >/dev/null 2>&1 || true
+  adb wait-for-device >/dev/null 2>&1 || true
+  for _ in $(seq 1 120); do
+    if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+      break
+    fi
+    sleep 2
+  done
+  adb shell settings put secure immersive_mode_confirmations confirmed || true
+  adb shell settings put global window_animation_scale 0 || true
+  adb shell settings put global transition_animation_scale 0 || true
+  adb shell settings put global animator_duration_scale 0 || true
+  sleep 10
+  if focus_probe; then
+    echo "focus=recovered after reboot" >> "$focus_log"
+  else
+    echo "focus=still stuck after reboot" >> "$focus_log"
+  fi
+fi
+adb shell input keyevent 3 >/dev/null 2>&1 || true
+adb logcat -c >/dev/null 2>&1 || true
+
 # The sensor rotation test asks for a real accelerometer vector. UiDevice
 # rotation helpers freeze the sensor, which a SENSOR activity correctly
 # ignores, so the emulator console injects the vector instead.
