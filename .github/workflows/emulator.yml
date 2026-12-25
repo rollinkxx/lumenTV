@@ -13,6 +13,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      test_repeat:
+        description: "How many times to run the instrumented tests (verification)"
+        required: false
+        default: "1"
+      test_classes:
+        description: "Comma separated test classes to run, empty for all"
+        required: false
+        default: ""
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -72,6 +81,9 @@ jobs:
         # Backstop so a stalled instrumentation run fails the job in half an hour
         # instead of holding it until the 75 minute job timeout.
         timeout-minutes: 30
+        env:
+          TEST_REPEAT: ${{ inputs.test_repeat || '1' }}
+          TEST_CLASSES: ${{ inputs.test_classes || '' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}

@@ -30,7 +30,9 @@ per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi jaringan Indonesia), 
   dan satu-satunya elemen yang menulis "Sedang diputar"; baris chip bisa digeser bila stream
   lebih dari tiga.
 - Baris pil Semua/Favorit/Riwayat di beranda memberi fade di tepi kanan saat masih bisa
-  digeser, sehingga pil terakhir tidak terlihat terpotong.
+  digeser, sehingga pil terakhir tidak terlihat terpotong. Overlay fade memakai
+  `matchParentSize`, jadi tingginya mengikuti baris pil dan hero tidak pernah memanjang
+  menutupi grid channel.
 - Kartu channel dengan logo bulat, nama, negara, badge kualitas, dan badge status. Saat logo
   kosong atau gagal dimuat, kartu menampilkan avatar inisial berwarna, bukan lingkaran hitam.
   Fokus D-pad di TV diperjelas dengan skala dan aksen warna.
@@ -332,7 +334,8 @@ izinkan pemasangan dari sumber tidak dikenal.
   `timeout-minutes: 30`; skrip runner juga membungkus Gradle dengan `timeout 1500` dan
   membersihkan logcat sebelum test, sehingga test yang menggantung gagal cepat dan logcat
   artifact menunjukkan test terakhir yang dimulai. Setiap test instrumented punya
-  `@Test(timeout = ...)` sendiri.
+  `@Test(timeout = ...)` sendiri. Dispatch manual menerima `test_repeat` dan `test_classes`,
+  sehingga test yang pernah menggantung bisa dijalankan berulang pada emulator nyata.
 - `.github/workflows/stream-health.yml`: probe 4 shard mingguan atau manual, artifact
   `health-merged`, tanpa commit otomatis. Dispatch manual menerima input `catalog` (JSON
   atau `.json.gzip`) dan `max-streams`, sehingga katalog kandidat bisa diprobe sebelum

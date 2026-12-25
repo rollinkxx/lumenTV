@@ -1,5 +1,6 @@
 package com.rollinkxx.lumentv.ui.home
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rollinkxx.lumentv.AppContainer
@@ -41,6 +42,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     private var catalog: ChannelCatalog? = null
+    private var loadStartedAtNanos = System.nanoTime()
 
     init {
         load()
@@ -63,6 +65,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun load() {
+        loadStartedAtNanos = System.nanoTime()
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, hasError = false) }
             runCatching { container.channelRepository.catalog() }
@@ -98,6 +101,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val loaded = catalog ?: return
         val filter = _state.value.filter
         val deviceVerified = _state.value.deviceVerified
+        val startedAtNanos = System.nanoTime()
         viewModelScope.launch {
             val (featured, count, indonesia) = withContext(Dispatchers.Default) {
                 val pool = ChannelFilters.apply(loaded.channels, filter, deviceVerified)
@@ -116,6 +120,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             _state.update {
                 it.copy(featured = featured, featuredCount = count, indonesia = indonesia)
             }
+            Log.i(
+                TAG,
+                "home filter=$filter featured=${featured.size} indonesia=${indonesia.size} " +
+                    "computeMs=${(System.nanoTime() - startedAtNanos) / 1_000_000} " +
+                    "sinceLoadMs=${(System.nanoTime() - loadStartedAtNanos) / 1_000_000}",
+            )
         }
     }
 
@@ -125,6 +135,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         )
 
     private companion object {
+        const val TAG = "LumenTVHome"
         const val FEATURED_LIMIT = 30
         const val INDONESIA_LIMIT = 24
         const val INDONESIA = ChannelFilters.INDONESIA

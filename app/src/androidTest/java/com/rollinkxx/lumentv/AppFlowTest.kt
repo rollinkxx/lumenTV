@@ -2,11 +2,14 @@ package com.rollinkxx.lumentv
 
 import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +27,20 @@ class AppFlowTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test(timeout = 120_000)
+    fun homeHeroLeavesRoomForTheChannelGrid() {
+        composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
+        }
+        val rootHeight = composeRule.onRoot().getUnclippedBoundsInRoot().height.value
+        val heroHeight = composeRule.onNodeWithTag(TestTags.HOME_HERO)
+            .getUnclippedBoundsInRoot().height.value
+        val gridHeight = composeRule.onNodeWithTag(TestTags.HOME_GRID)
+            .getUnclippedBoundsInRoot().height.value
+        assertTrue("hero memakan layar: ${heroHeight}dp dari ${rootHeight}dp", heroHeight < rootHeight * 0.6f)
+        assertTrue("grid channel tidak punya ruang: ${gridHeight}dp", gridHeight > rootHeight * 0.2f)
+    }
 
     @Test(timeout = 180_000)
     fun homeCategoriesOpenChannelListAndBackToHome() {

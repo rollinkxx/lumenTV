@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -255,6 +256,9 @@ private fun HomeHero(
     searchFocusRequester: FocusRequester,
 ) {
     val actionsScroll = rememberScrollState()
+    val showActionsFade by remember {
+        derivedStateOf { actionsScroll.canScrollForward }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -378,19 +382,24 @@ private fun HomeHero(
                     // Keeps the last pill clear of the fade so it stays fully readable.
                     Spacer(Modifier.width(28.dp))
                 }
-                if (actionsScroll.canScrollForward) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxHeight()
-                            .width(28.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, LumenColors.Background),
-                                ),
-                            )
-                            .testTag(TestTags.HOME_ACTIONS_FADE),
-                    )
+                if (showActionsFade) {
+                    // matchParentSize keeps the overlay at the pill row's height;
+                    // fillMaxHeight alone would stretch the hero to the whole screen
+                    // and push the channel grid out of view.
+                    Box(modifier = Modifier.matchParentSize()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(28.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, LumenColors.Background),
+                                    ),
+                                )
+                                .testTag(TestTags.HOME_ACTIONS_FADE),
+                        )
+                    }
                 }
             }
             if (isTv) {

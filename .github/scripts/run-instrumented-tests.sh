@@ -35,13 +35,29 @@ if [ "$device_name" = "phone" ]; then
   rotation_helper_pid=$!
 fi
 
-# Hard cap on the instrumentation run: per-test timeouts already fail fast, this
-# stops Gradle itself from waiting forever on a wedged device or test process.
-timeout --signal=TERM --kill-after=30s 1500 \
-  ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || exit_code=$?
-if [ "$exit_code" -eq 124 ] || [ "$exit_code" -eq 137 ]; then
-  echo "connectedDebugAndroidTest melewati batas 1500 detik" >&2
+repeat="${TEST_REPEAT:-1}"
+classes="${TEST_CLASSES:-}"
+gradle_args=()
+if [ -n "$classes" ]; then
+  gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.class=${classes}")
 fi
+
+run=1
+while [ "$run" -le "$repeat" ]; do
+  echo "connectedDebugAndroidTest run ${run}/${repeat} classes=${classes:-all}"
+  # Hard cap per run: per-test timeouts already fail fast, this stops Gradle
+  # from waiting forever on a wedged device or test process.
+  timeout --signal=TERM --kill-after=30s 1500 \
+    ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace "${gradle_args[@]}" \
+    || exit_code=$?
+  if [ "$exit_code" -eq 124 ] || [ "$exit_code" -eq 137 ]; then
+    echo "connectedDebugAndroidTest melewati batas 1500 detik" >&2
+  fi
+  if [ "$exit_code" -ne 0 ]; then
+    break
+  fi
+  run=$((run + 1))
+done
 
 if [ -n "$rotation_helper_pid" ]; then
   kill "$rotation_helper_pid" 2>/dev/null || true

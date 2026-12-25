@@ -162,8 +162,13 @@ Aturan tetap dari pemilik repo:
   berteks "Sedang diputar"; tag `player_stream_chip_active` dan `player_stream_chip`, baris
   `player_stream_row` bisa digeser.
 - Baris pil Semua/Favorit/Riwayat di hero memakai fade 28 dp di tepi kanan (tag
-  `home_actions_fade`) yang hanya tampil saat `ScrollState.canScrollForward`, plus spacer
-  28 dp supaya pil terakhir tidak tertutup fade.
+  `home_actions_fade`) yang hanya tampil saat `ScrollState.canScrollForward` lewat
+  `derivedStateOf`, plus spacer 28 dp supaya pil terakhir tidak tertutup fade. Overlay fade
+  wajib memakai `matchParentSize`; versi pertama memakai `fillMaxHeight` langsung sehingga
+  Box meminta tinggi layar penuh, hero memanjang, dan grid channel terdorong keluar layar
+  (test AppFlowTest menggantung di `performScrollToNode`). `AppFlowTest`
+  `homeHeroLeavesRoomForTheChannelGrid` sekarang mengunci tinggi hero < 60% dan grid > 20%
+  tinggi root.
 - Batas waktu test instrumented: `RealStreamPlaybackTest` memakai `@Test(timeout = 60_000)`,
   batas total 45 detik, maksimal 4 channel, dan berhenti setelah satu channel siap serta
   berpenanda; test lain memakai `@Test(timeout)` 90-180 detik. `.github/workflows/emulator.yml`
