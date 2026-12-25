@@ -104,7 +104,7 @@ class ChannelCurationTest {
         composeRule.onAllNodesWithText(geoServers).assertCountEquals(1)
         composeRule.onAllNodesWithText(multiFeed.name).assertCountEquals(1)
 
-        composeRule.onNodeWithTag(TestTags.GEO_BADGE).assertExists()
+        composeRule.onNodeWithTag(TestTags.GEO_BADGE, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("Perlu jaringan Indonesia").assertExists()
         composeRule.onAllNodesWithText(geo.name).assertCountEquals(1)
         composeRule.onNodeWithTag(GEO_ROW).assertExists()
