@@ -111,4 +111,30 @@ class ChannelCatalogTest {
         assertNull(StreamPlaylist.nextIndex(0, 1))
         assertNull(StreamPlaylist.nextIndex(0, 0))
     }
+
+    @Test
+    fun legacySourceIdsResolveToTheMergedChannel() {
+        val merged = Channel(
+            id = "id:tvri-bali",
+            name = "TVRI Bali",
+            country = "ID",
+            categories = listOf("general"),
+            legacyIds = listOf("dhanytv:auto.tvri.bali", "indoiptv:TVRIBali.id"),
+            streams = listOf(StreamSource(url = "https://example.com/bali.m3u8")),
+        )
+        val mergedCatalog = ChannelCatalog(
+            channels = listOf(channel("other", "Other TV", listOf("news")), merged),
+            categories = emptyList(),
+            countries = emptyList(),
+        )
+        assertEquals("id:tvri-bali", mergedCatalog.channel("indoiptv:TVRIBali.id")?.id)
+        assertEquals("id:tvri-bali", mergedCatalog.channel("dhanytv:auto.tvri.bali")?.id)
+        assertEquals(listOf("id:tvri-bali"), mergedCatalog.channelsForIds(
+            setOf("indoiptv:TVRIBali.id"),
+        ).map { it.id })
+        assertEquals(listOf("id:tvri-bali"), mergedCatalog.channelsInOrder(
+            listOf("dhanytv:auto.tvri.bali"),
+        ).map { it.id })
+        assertNull(mergedCatalog.channel("missing:id"))
+    }
 }

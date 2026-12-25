@@ -14,6 +14,10 @@ on:
         description: "Streams to try per channel"
         required: false
         default: "3"
+      attempts:
+        description: "Tries per stream (definite HTTP geo/gone answers are not retried)"
+        required: false
+        default: "3"
   schedule:
     # Every Monday at 03:17 UTC.
     - cron: "17 3 * * 1"
@@ -54,10 +58,12 @@ jobs:
         env:
           CATALOG: ${{ inputs.catalog || 'app/src/main/assets/channels.json.gzip' }}
           MAX_STREAMS: ${{ inputs.max-streams || '3' }}
+          ATTEMPTS: ${{ inputs.attempts || '3' }}
         run: >-
           python3 tools/check_streams.py
           --catalog "$CATALOG"
           --max-streams "$MAX_STREAMS"
+          --attempts "$ATTEMPTS"
           --shard ${{ matrix.shard }}/4
           --threads 64
           --timeout 9
@@ -152,6 +158,7 @@ jobs:
                   handle.write(f"- Geo: {geo}\n")
                   handle.write(f"- Dead: {dead}\n")
                   handle.write(f"- Longest shard: {duration:.0f}s\n")
+                  handle.write(f"- Attempts per stream: {(params or {}).get('attemptsPerStream')}\n")
                   if by_stage:
                       handle.write("\n| Failure stage | Channels |\n| --- | --- |\n")
                       for stage, count in sorted(by_stage.items(), key=lambda item: -item[1]):

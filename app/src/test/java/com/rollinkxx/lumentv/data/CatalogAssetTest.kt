@@ -144,19 +144,60 @@ class CatalogAssetTest {
         val names = indonesia.map { it.name.uppercase() }.toSet()
         val missing = targets - names
         assertTrue("channel target tidak ada: $missing", missing.isEmpty())
-        for (name in targets - "DAAI TV") {
+        for (name in targets) {
             val channel = indonesia.first { it.name.uppercase() == name }
             assertTrue("$name tidak terlihat di filter default (${channel.health})", channel.isVisible)
         }
-        // No public DAAI TV stream survived the probe; it stays in Semua as dead.
-        val daai = indonesia.first { it.name.uppercase() == "DAAI TV" }
-        assertEquals("dead", daai.health)
+    }
+
+    @Test
+    fun channelNamesAreUniqueWithinACountry() {
+        val duplicates = catalog.channels
+            .groupBy { nameKey(it.name) to (it.country ?: "") }
+            .filterValues { members -> members.size > 1 }
+        assertTrue(
+            "nama channel ganda: ${duplicates.mapValues { (_, members) -> members.map { it.id } }}",
+            duplicates.isEmpty(),
+        )
+    }
+
+    @Test
+    fun everyChannelKeepsAnOkOrGeoStream() {
+        for (channel in catalog.channels) {
+            assertTrue("${channel.id} tanpa stream ok/geo (${channel.health})", channel.isVisible)
+        }
+        assertEquals(0, catalog.stats.deadChannels)
+        assertEquals(0, catalog.stats.unknownChannels)
+    }
+
+    @Test
+    fun curatedIdsComeFromTheChannelName() {
+        for (channel in catalog.channels) {
+            assertTrue("${channel.id} bukan id kurasi", channel.id.startsWith("id:"))
+        }
+    }
+
+    @Test
+    fun urlStatsMatchTheMergedStreams() {
+        val urls = catalog.channels.flatMap { channel -> channel.streams.map { it.url } }
+        val counts = urls.groupingBy { it }.eachCount()
+        assertEquals(urls.size, catalog.stats.streamCount)
+        assertEquals(urls.toSet().size, catalog.stats.uniqueUrls)
+        assertEquals(counts.count { it.value > 1 }, catalog.stats.duplicateUrls)
     }
 
     @Test
     fun channelIdsAreUnique() {
         val ids = catalog.channels.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
+    }
+
+    private fun nameKey(name: String): String {
+        val withoutBrackets = Regex("[\\[(].*?[\\])]").replace(name, " ")
+        val withoutQuality = Regex(
+            "(?i)(?<![0-9a-z])(?:fhd|uhd|hevc|h265|h\\.265|x265|x264|hd|sd|4k|8k)(?![0-9a-z])",
+        ).replace(withoutBrackets, " ")
+        return withoutQuality.lowercase().filter { it.isLetterOrDigit() }
     }
 
     private fun isSupportedUrl(url: String): Boolean {

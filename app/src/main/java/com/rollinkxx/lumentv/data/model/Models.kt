@@ -47,6 +47,11 @@ data class Channel(
     val verifiedAt: String? = null,
     val streams: List<StreamSource> = emptyList(),
     val altNames: List<String> = emptyList(),
+    /**
+     * Source-specific ids this channel used before the catalog merged duplicates.
+     * Favourites and history saved with an old id still resolve through them.
+     */
+    val legacyIds: List<String> = emptyList(),
 ) {
     val primaryStream: StreamSource? get() = streams.firstOrNull()
 
@@ -74,6 +79,8 @@ data class CountryInfo(
 data class CatalogStats(
     val channelCount: Int = 0,
     val streamCount: Int = 0,
+    val uniqueUrls: Int = 0,
+    val duplicateUrls: Int = 0,
     val verifiedChannels: Int = 0,
     val geoChannels: Int = 0,
     val deadChannels: Int = 0,

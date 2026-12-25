@@ -309,6 +309,23 @@ class ApplyHealthTest(unittest.TestCase):
         self.assertEqual("unknown", channel["health"])
         self.assertEqual("unknown", channel["streams"][0]["health"])
 
+    def test_streams_match_by_url_when_indexes_shift(self):
+        channel = self.channel(2)
+        shifted = self.stream_result(0, "ok", 77)
+        shifted["url"] = "https://e/1.m3u8"
+        fc.apply_health([channel], self.health([shifted]))
+        by_url = {stream["url"]: stream["health"] for stream in channel["streams"]}
+        self.assertEqual("ok", by_url["https://e/1.m3u8"])
+        self.assertEqual("unknown", by_url["https://e/0.m3u8"])
+
+    def test_stream_verification_time_comes_from_the_report(self):
+        channel = self.channel(1)
+        checked = self.stream_result(0, "ok", 120)
+        checked["verifiedAt"] = "2026-12-25T10:11:12Z"
+        fc.apply_health([channel], self.health([checked]))
+        self.assertEqual("2026-12-25T10:11:12Z", channel["streams"][0]["verifiedAt"])
+        self.assertEqual(120, channel["streams"][0]["latencyMs"])
+
 
 class CarryOverTest(unittest.TestCase):
     def test_keeps_missing_channels_and_clears_health(self):
@@ -394,6 +411,252 @@ class WriteCatalogTest(unittest.TestCase):
             with open(second, "rb") as handle:
                 self.assertEqual(first_bytes, handle.read())
             self.assertEqual(payload, gzip.decompress(first_bytes).decode("utf-8"))
+
+
+def make_channel(
+    channel_id,
+    name,
+    country="ID",
+    streams=(),
+    categories=None,
+    logo=None,
+    language="ind",
+    source="iptv-org",
+    health="unknown",
+    alt_names=None,
+):
+    channel = {
+        "id": channel_id,
+        "name": name,
+        "country": country,
+        "countryName": "Indonesia" if country == "ID" else country,
+        "language": language,
+        "languageName": "Indonesian" if language == "ind" else None,
+        "categories": list(categories or ["general"]),
+        "logo": logo,
+        "source": source,
+        "health": health,
+        "streams": [
+            {"url": url, "source": stream_source, "health": stream_health}
+            for url, stream_source, stream_health in streams
+        ],
+    }
+    if alt_names:
+        channel["altNames"] = list(alt_names)
+    return channel
+
+
+class NormalizeChannelNameTest(unittest.TestCase):
+    def test_drops_quality_tokens_and_punctuation(self):
+        self.assertEqual("tvribali", fc.normalize_channel_name("TVRI Bali"))
+        self.assertEqual("tvribali", fc.normalize_channel_name("TVRI Bali HD"))
+        self.assertEqual("tvribali", fc.normalize_channel_name("tvri  bali (FHD)"))
+        self.assertEqual("cctv1", fc.normalize_channel_name("CCTV-1 4K"))
+        self.assertEqual("cctv1", fc.normalize_channel_name("CCTV 1 [HEVC]"))
+        self.assertEqual("trans7", fc.normalize_channel_name("Trans 7 H265"))
+        self.assertEqual("trans7", fc.normalize_channel_name("Trans7 UHD"))
+        self.assertEqual("trans7", fc.normalize_channel_name("Trans7 SD"))
+        self.assertEqual("", fc.normalize_channel_name(None))
+        self.assertEqual("", fc.normalize_channel_name("((()))"))
+
+    def test_keeps_non_latin_letters(self):
+        self.assertEqual("中央电视", fc.normalize_channel_name("中央电视 HD"))
+
+    def test_group_key_uses_name_and_country(self):
+        self.assertEqual(("tvribali", "ID"), fc.channel_group_key("TVRI Bali HD", "ID"))
+        self.assertNotEqual(
+            fc.channel_group_key("TVRI Bali", "ID"),
+            fc.channel_group_key("TVRI Bali", "MY"),
+        )
+
+    def test_clean_display_name_strips_quality_suffix_only(self):
+        self.assertEqual("TVRI Bali", fc.clean_display_name("TVRI Bali HD"))
+        self.assertEqual("TVRI Bali", fc.clean_display_name("TVRI Bali (1080p)"))
+        self.assertEqual("CCTV 1", fc.clean_display_name("CCTV 1 FHD"))
+        self.assertEqual("MNC TV", fc.clean_display_name("MNC TV"))
+        self.assertEqual("", fc.clean_display_name("HD"))
+
+
+class DedupeChannelsTest(unittest.TestCase):
+    def test_groups_same_name_and_country(self):
+        channels = [
+            make_channel("dhanytv:auto.tvri.bali", "TVRI Bali", streams=[("https://e/bali.m3u8", "dhanytv", "unknown")], source="dhanytv"),
+            make_channel("indoiptv:TVRIBali.id", "TVRI Bali", streams=[("https://e/bali.m3u8", "indoiptv", "unknown")], source="indoiptv"),
+        ]
+        merged, info = fc.dedupe_channels(channels)
+        self.assertEqual(1, len(merged))
+        self.assertEqual(1, info["removedChannels"])
+        self.assertEqual(1, len(merged[0]["streams"]))
+
+    def test_same_name_in_different_countries_stays_separate(self):
+        channels = [
+            make_channel("a", "TVRI Bali", country="ID"),
+            make_channel("b", "TVRI Bali", country="MY"),
+        ]
+        merged, info = fc.dedupe_channels(channels)
+        self.assertEqual(2, len(merged))
+        self.assertEqual(0, info["removedChannels"])
+
+    def test_unions_streams_and_drops_duplicate_urls(self):
+        channels = [
+            make_channel("a", "TVRI Bali", streams=[
+                ("https://e/one.m3u8", "dhanytv", "unknown"),
+                ("https://e/two.m3u8", "dhanytv", "unknown"),
+            ], source="dhanytv"),
+            make_channel("b", "TVRI Bali", streams=[
+                ("https://e/two.m3u8", "indoiptv", "unknown"),
+                ("https://e/three.m3u8", "indoiptv", "unknown"),
+            ], source="indoiptv"),
+        ]
+        merged, info = fc.dedupe_channels(channels)
+        urls = [stream["url"] for stream in merged[0]["streams"]]
+        self.assertEqual(["https://e/one.m3u8", "https://e/two.m3u8", "https://e/three.m3u8"], urls)
+        self.assertEqual(1, info["duplicateUrls"])
+
+    def test_merges_categories_logo_and_language(self):
+        channels = [
+            make_channel(
+                "a", "TVRI Bali", categories=["general", "news"], logo=None,
+                language=None, source="dhanytv",
+            ),
+            make_channel(
+                "b", "TVRI Bali", categories=["news", "culture"],
+                logo="https://e/logo.png", language="ind", source="indoiptv",
+            ),
+        ]
+        merged, _ = fc.dedupe_channels(channels)
+        channel = merged[0]
+        self.assertEqual(["general", "news", "culture"], channel["categories"])
+        self.assertEqual("https://e/logo.png", channel["logo"])
+        self.assertEqual("ind", channel["language"])
+        self.assertEqual("Indonesian", channel["languageName"])
+
+    def test_health_prefers_ok_then_geo_then_dead(self):
+        cases = [
+            (["dead", "ok", "geo"], "ok"),
+            (["dead", "geo"], "geo"),
+            (["dead", "dead"], "dead"),
+        ]
+        for stream_health, expected in cases:
+            channels = [
+                make_channel(
+                    "a", "TVRI Bali",
+                    streams=[(f"https://e/{health}.m3u8", "a", health) for health in stream_health],
+                )
+            ]
+            merged, _ = fc.dedupe_channels(channels)
+            self.assertEqual(expected, merged[0]["health"], stream_health)
+
+    def test_stable_id_and_name_do_not_depend_on_source_order(self):
+        first = make_channel(
+            "dhanytv:auto.tvri.bali", "TVRI Bali HD",
+            streams=[("https://e/one.m3u8", "dhanytv", "unknown")], source="dhanytv",
+        )
+        second = make_channel(
+            "indoiptv:TVRIBali.id", "TVRI Bali",
+            streams=[("https://e/two.m3u8", "indoiptv", "unknown")], source="indoiptv",
+        )
+        forward, _ = fc.dedupe_channels([first, second])
+        backward, _ = fc.dedupe_channels([second, first])
+        self.assertEqual("id:tvri-bali", forward[0]["id"])
+        self.assertEqual(forward[0]["id"], backward[0]["id"])
+        self.assertEqual("TVRI Bali", forward[0]["name"])
+        self.assertEqual(forward[0]["name"], backward[0]["name"])
+        self.assertEqual(
+            [stream["url"] for stream in forward[0]["streams"]],
+            [stream["url"] for stream in backward[0]["streams"]],
+        )
+
+    def test_merged_names_stay_searchable(self):
+        channels = [
+            make_channel("a", "TVRI Bali", alt_names=["TVRI Denpasar"]),
+            make_channel("b", "TVRI Bali HD"),
+        ]
+        merged, _ = fc.dedupe_channels(channels)
+        self.assertIn("TVRI Denpasar", merged[0]["altNames"])
+        self.assertIn("TVRI Bali HD", merged[0]["altNames"])
+        self.assertNotIn("TVRI Bali", merged[0]["altNames"])
+
+    def test_id_collision_between_countries_stays_unique(self):
+        channels = [
+            make_channel("a", "Metro TV", country="ID"),
+            make_channel("b", "Metro TV", country="MY"),
+        ]
+        merged, _ = fc.dedupe_channels(channels)
+        ids = [channel["id"] for channel in merged]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertIn("id:metro-tv-id", ids)
+        self.assertIn("id:metro-tv-my", ids)
+
+    def test_empty_normalized_name_never_merges_unrelated_channels(self):
+        channels = [
+            make_channel("a", "((((", country="ID"),
+            make_channel("b", "))))", country="ID"),
+        ]
+        merged, _ = fc.dedupe_channels(channels)
+        self.assertEqual(2, len(merged))
+
+
+class CurationTest(unittest.TestCase):
+    def test_drops_channels_without_ok_or_geo_stream(self):
+        channels = [
+            make_channel("ok", "A", health="ok", streams=[("https://e/a.m3u8", "s", "ok")]),
+            make_channel("geo", "B", health="geo", streams=[("https://e/b.m3u8", "s", "geo")]),
+            make_channel("dead", "C", health="dead", streams=[("https://e/c.m3u8", "s", "dead")]),
+            make_channel("unknown", "D", health="unknown", streams=[("https://e/d.m3u8", "s", "unknown")]),
+        ]
+        kept, info = fc.drop_dead_channels(channels)
+        self.assertEqual(["ok", "geo"], [channel["id"] for channel in kept])
+        self.assertEqual(2, info["droppedChannels"])
+        self.assertEqual(0, info["droppedGeoChannels"])
+
+    def test_geo_channel_keeps_its_geo_stream(self):
+        channels = [
+            make_channel("geo", "B", health="geo", streams=[("https://e/b.m3u8", "s", "geo")]),
+        ]
+        kept, _ = fc.drop_dead_channels(channels)
+        self.assertEqual(1, len(kept))
+        self.assertEqual("geo", kept[0]["health"])
+        self.assertEqual("geo", kept[0]["streams"][0]["health"])
+
+
+class ApplyToExistingCatalogTest(unittest.TestCase):
+    def test_load_catalog_payload_reads_gzip_and_plain_files(self):
+        import json
+        import tempfile
+
+        payload = {
+            "channels": [{"id": "id:a", "name": "A", "streams": []}],
+            "stats": {
+                "categories": [{"id": "news", "name": "Berita", "count": 1}],
+                "countries": [{"code": "ID", "name": "Indonesia", "count": 1}],
+            },
+        }
+        text = json.dumps(payload)
+        with tempfile.TemporaryDirectory() as directory:
+            gz_path = os.path.join(directory, "catalog.json.gz")
+            plain_path = os.path.join(directory, "catalog.json")
+            fc.write_catalog(gz_path, text)
+            fc.write_catalog(plain_path, text)
+            self.assertEqual(payload, fc.load_catalog_payload(gz_path))
+            self.assertEqual(payload, fc.load_catalog_payload(plain_path))
+
+    def test_dedupe_is_idempotent_and_keeps_legacy_ids(self):
+        channels = [
+            make_channel(
+                "dhanytv:auto.tvri.bali", "TVRI Bali",
+                streams=[("https://e/one.m3u8", "dhanytv", "unknown")], source="dhanytv",
+            ),
+            make_channel(
+                "indoiptv:TVRIBali.id", "TVRI Bali",
+                streams=[("https://e/two.m3u8", "indoiptv", "unknown")], source="indoiptv",
+            ),
+        ]
+        once, _ = fc.dedupe_channels(channels)
+        twice, _ = fc.dedupe_channels(once)
+        self.assertEqual([c["id"] for c in once], [c["id"] for c in twice])
+        self.assertEqual(once[0]["legacyIds"], twice[0]["legacyIds"])
+        self.assertEqual(2, len(twice[0]["streams"]))
 
 
 if __name__ == "__main__":
