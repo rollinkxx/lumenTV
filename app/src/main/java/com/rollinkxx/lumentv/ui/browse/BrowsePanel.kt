@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -169,6 +170,8 @@ fun BrowseHeader(
     onBack: (() -> Unit)? = null,
     showActions: Boolean = true,
     subtitleSize: TextUnit = 10.sp,
+    onTitleLayout: ((TextLayoutResult) -> Unit)? = null,
+    onSubtitleLayout: ((TextLayoutResult) -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -201,6 +204,7 @@ fun BrowseHeader(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = onTitleLayout,
                     modifier = Modifier.testTag(TestTags.BROWSE_TITLE),
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -210,6 +214,7 @@ fun BrowseHeader(
                         fontSize = subtitleSize,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = onSubtitleLayout,
                         modifier = Modifier.testTag(TestTags.BROWSE_SUBTITLE),
                     )
                 }

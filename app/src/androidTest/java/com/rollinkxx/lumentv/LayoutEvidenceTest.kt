@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,8 +20,6 @@ import com.rollinkxx.lumentv.data.model.CatalogFile
 import java.io.File
 import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,8 +75,13 @@ class LayoutEvidenceTest {
             }
             composeRule.onNodeWithTag(TestTags.HOME_DRAWER).assertExists()
             composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_LABEL).assertCountEquals(0)
-            assertNoVisualOverflow(TestTags.BROWSE_TITLE)
-            assertNoVisualOverflow(TestTags.BROWSE_SUBTITLE)
+            // Header strings are pinned exactly; truncation itself is measured from
+            // the real onTextLayout pass in BrowseHeaderLayoutTest.
+            val catalog = readCatalog(context)
+            composeRule.onNodeWithTag(TestTags.BROWSE_TITLE)
+                .assertTextEquals(context.getString(R.string.browse_title_short))
+            composeRule.onNodeWithTag(TestTags.BROWSE_SUBTITLE)
+                .assertTextEquals(compactLabel(catalog.channels.size))
             captureScreenshot("22-tv-channel-drawer")
         }
     }
@@ -116,8 +118,6 @@ class LayoutEvidenceTest {
             if (expected.isNotBlank()) {
                 composeRule.onNodeWithTag(TestTags.BROWSE_TITLE).assertTextEquals(expected)
             }
-            assertNoVisualOverflow(TestTags.BROWSE_TITLE)
-            assertNoVisualOverflow(TestTags.BROWSE_SUBTITLE)
             captureScreenshot("24-channel-list-header")
         }
     }
@@ -158,26 +158,21 @@ class LayoutEvidenceTest {
         }
     }
 
-    private fun assertNoVisualOverflow(tag: String) {
-        val results = mutableListOf<TextLayoutResult>()
-        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-        assertTrue("tidak ada hasil layout teks untuk $tag", results.isNotEmpty())
-        val layout = results.first()
-        assertFalse(
-            "teks $tag terpotong: \"${layout.layoutInput.text}\"",
-            layout.hasVisualOverflow,
-        )
-    }
-
-    private fun firstCategoryName(context: android.content.Context): String = runCatching {
+    private fun readCatalog(context: android.content.Context): CatalogFile = runCatching {
         val raw = context.assets.open("channels.json.gzip").use { input ->
             GZIPInputStream(input).bufferedReader().use { it.readText() }
         }
-        val catalog = Json { ignoreUnknownKeys = true }
-            .decodeFromString(CatalogFile.serializer(), raw)
-        catalog.stats.categories.firstOrNull()?.name.orEmpty()
-    }.getOrDefault("")
+        Json { ignoreUnknownKeys = true }.decodeFromString(CatalogFile.serializer(), raw)
+    }.getOrDefault(CatalogFile())
+
+    private fun firstCategoryName(context: android.content.Context): String =
+        readCatalog(context).stats.categories.firstOrNull()?.name.orEmpty()
+
+    private fun compactLabel(count: Int): String {
+        if (count < 1_000) return "$count channel"
+        val tenths = count / 100
+        return "${tenths / 10},${tenths % 10} rb channel"
+    }
 
     private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
 

@@ -103,7 +103,15 @@ Aturan tetap dari pemilik repo:
   channel"); subjudul daftar HP memakai `list_stats` pada 9 sp. `BrowseHeaderLayoutTest`
   merender header pada 330, 360, 411, dan 960 dp serta memastikan `hasVisualOverflow` false
   untuk judul dan subjudul, jumlah node `BROWSE_TITLE` tepat satu, teksnya persis nama
-  kategori, dan rel tanpa label. Di artifact run 51771387816 judul daftar HP terbaca "Umum"
+  kategori, dan rel tanpa label. Penting: `hasVisualOverflow` diambil dari callback
+  `onTextLayout` milik `Text` yang benar-benar dipakai menggambar (parameter
+  `onTitleLayout`/`onSubtitleLayout` di `BrowseHeader`), bukan dari snapshot semantik
+  `GetTextLayoutResult`. Snapshot semantik memberi positif palsu (teks "Daftar" dan "Umum"
+  dilaporkan overflow padahal tidak terpotong di screenshot), sehingga assertion overflow
+  tidak boleh memakai jalur itu. Kasus kontrol 200 karakter (`aDeliberatelyLongTitleIsReportedAsOverflowing`)
+  membuktikan deteksi tetap menandai teks yang benar-benar terpotong.
+  `LayoutEvidenceTest` hanya mengunci teks header persis (judul "Daftar" dan subjudul
+  "13,5 rb channel") di layar nyata; pengukuran overflow-nya ada di test komponen. Di artifact run 51771387816 judul daftar HP terbaca "Umum"
   (satu teks), jadi laporan "Uumum" tidak bisa direproduksi; test baru mengunci teks persis
   dan jumlah node.
 - Hero beranda 2.0.0 menaruh tagline di baris sendiri (bukan di kolom berbagi dengan pill

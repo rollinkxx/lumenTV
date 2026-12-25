@@ -333,8 +333,9 @@ izinkan pemasangan dari sumber tidak dikenal.
   lagi, badge "Jalan di perangkat ini" di beranda beserta penghapusannya lewat tombol player,
   chip kualitas aktif yang unik dan baris chip yang bisa digeser, tampilan splash, drawer
   kanan di TV tanpa label rel, header drawer yang tidak terpotong pada 330/360/411/960 dp
-  (dengan tepat satu node judul), bar atas dan bar bawah pemutar, serta pemutaran channel
-  terverifikasi
+  (diukur dari `hasVisualOverflow` hasil `onTextLayout`, dengan kasus kontrol 200 karakter
+  yang memang harus terdeteksi), tepat satu node judul, bar atas dan bar bawah pemutar,
+  serta pemutaran channel terverifikasi
   dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional memakai media
   lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 
