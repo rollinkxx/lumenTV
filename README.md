@@ -156,11 +156,13 @@ tampil di filter default dengan badge berbeda.
 ## Uji pemutaran dengan internet nyata
 
 Probe health membuktikan stream bisa diunduh, tetapi bukan bukti aplikasi benar-benar
-memutar. `RealStreamPlaybackTest` menutup celah itu: test instrumented mengambil 8 channel
-`health=ok` dengan latensi probe terendah, membuka `PlayerActivity` untuk masing-masing, dan
-menunggu state siap atau gagal memakai jaringan emulator yang nyata. Hasil per channel
-ditulis ke `/sdcard/Download/lumentv/real-stream.json` (bertahan setelah uninstall) dan
-diunggah sebagai artifact `emulator-phone`/`emulator-tv`.
+memutar. `RealStreamPlaybackTest` menutup celah itu: test instrumented mengambil hingga 4
+channel `health=ok` dengan latensi probe terendah, membuka `PlayerActivity` untuk
+masing-masing, dan menunggu state siap atau gagal memakai jaringan emulator yang nyata.
+Test berhenti begitu satu channel siap dan meninggalkan penanda lokal, memakai batas total
+45 detik dan `@Test(timeout = 60_000)`, jadi host yang menggantung tidak pernah menahan job
+emulator. Hasil per channel ditulis ke `/sdcard/Download/lumentv/real-stream.json`
+(bertahan setelah uninstall) dan diunggah sebagai artifact `emulator-phone`/`emulator-tv`.
 
 Test ini lulus bila minimal satu channel benar-benar diputar, sehingga kegagalan jaringan
 emulator tidak lolos diam-diam. Daftar channel yang berhasil/gagal beserta URL dan waktu
@@ -326,7 +328,11 @@ izinkan pemasangan dari sumber tidak dikenal.
   secret `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, dan `KEY_PASSWORD` tersedia,
   keystore di-decode ke `$RUNNER_TEMP` lalu APK release ditandatangani di runner.
 - `.github/workflows/emulator.yml`: dua AVD dengan `reactivecircus/android-emulator-runner@v2`,
-  yaitu Android TV `x86_64` API 36 dan HP `google_apis` API 34 `x86_64`.
+  yaitu Android TV `x86_64` API 36 dan HP `google_apis` API 34 `x86_64`. Step test dibatasi
+  `timeout-minutes: 30`; skrip runner juga membungkus Gradle dengan `timeout 1500` dan
+  membersihkan logcat sebelum test, sehingga test yang menggantung gagal cepat dan logcat
+  artifact menunjukkan test terakhir yang dimulai. Setiap test instrumented punya
+  `@Test(timeout = ...)` sendiri.
 - `.github/workflows/stream-health.yml`: probe 4 shard mingguan atau manual, artifact
   `health-merged`, tanpa commit otomatis. Dispatch manual menerima input `catalog` (JSON
   atau `.json.gzip`) dan `max-streams`, sehingga katalog kandidat bisa diprobe sebelum

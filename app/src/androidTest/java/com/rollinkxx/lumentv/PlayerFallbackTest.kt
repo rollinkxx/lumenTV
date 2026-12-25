@@ -27,7 +27,7 @@ class PlayerFallbackTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    @Test
+    @Test(timeout = 180_000)
     fun fallbackTriesNextStreamShowsIndicatorAndRemembersTheGoodOne() {
         copySamples()
         val playlist = Uri.fromFile(File(cacheDir(), "sample.m3u8")).toString()
@@ -67,7 +67,7 @@ class PlayerFallbackTest {
         }
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun allStreamsFailedShowsFriendlyMessageAndRetry() {
         val title = "Gagal ${System.nanoTime()}"
         val urls = arrayListOf(

@@ -37,7 +37,7 @@ class DeviceBadgeTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    @Test(timeout = 240_000)
+    @Test(timeout = 180_000)
     fun homeShowsDeviceBadgeAndForgetActionClearsIt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as LumenTvApp).container
@@ -127,7 +127,7 @@ class DeviceBadgeTest {
         }
     }
 
-    @Test(timeout = 180_000)
+    @Test(timeout = 90_000)
     fun qualityChipRowMarksOnlyTheActiveStreamAndScrolls() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val instrumentation = InstrumentationRegistry.getInstrumentation()

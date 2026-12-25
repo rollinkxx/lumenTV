@@ -25,7 +25,7 @@ class AppFlowTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
-    @Test
+    @Test(timeout = 180_000)
     fun homeCategoriesOpenChannelListAndBackToHome() {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
@@ -75,7 +75,7 @@ class AppFlowTest {
         composeRule.onNodeWithTag(TestTags.HOME_GRID).assertExists()
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun indonesiaFilterShowsPriorityChannels() {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
@@ -88,7 +88,7 @@ class AppFlowTest {
         captureScreenshot("00-home-indonesia-filter")
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun channelTileOpensThePlayer() {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()

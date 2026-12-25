@@ -36,7 +36,7 @@ class PlayerControlsTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    @Test
+    @Test(timeout = 150_000)
     fun controlsExposeSlidersOnTelevisionAndAutoHideEverywhere() {
         launchPlayer().use { scenario ->
             composeRule.waitUntil(timeoutMillis = 20_000) {
@@ -81,7 +81,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun verticalGesturesChangeBrightnessAndVolumeAndIndicatorHides() {
         launchPlayer().use { scenario ->
             var isTv = false
@@ -173,7 +173,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun phoneRotationFollowsSensorEvenWhenAutoRotateIsDisabled() {
         var isTv = false
         launchPlayer().use { scenario ->
@@ -249,7 +249,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun minimizeEntersPictureInPictureWhenSupported() {
         launchPlayer().use { scenario ->
             composeRule.waitUntil(timeoutMillis = 20_000) {
@@ -338,7 +338,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun homeKeyAutoEntersPictureInPictureWhenSupported() {
         launchPlayer().use { scenario ->
             var supportsPip = false
@@ -392,7 +392,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun playerOnlyForcesLandscapeOnTelevision() {
         var isTv = false
         var identityBefore = 0

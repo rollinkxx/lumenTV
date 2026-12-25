@@ -69,6 +69,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run instrumented tests on ${{ matrix.name }}
+        # Backstop so a stalled instrumentation run fails the job in half an hour
+        # instead of holding it until the 75 minute job timeout.
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}

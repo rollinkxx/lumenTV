@@ -10,6 +10,9 @@ mkdir -p artifacts
 # Log whether the emulator guest can reach the internet before the tests run.
 adb shell ping -c 2 -W 2 8.8.8.8 > "artifacts/connectivity-${device_name}.log" 2>&1 || true
 adb shell pm list features > "artifacts/features-${device_name}.log" 2>&1 || true
+# Start from a clean logcat so the artifact shows the last test the runner
+# started, which pinpoints a hang even when Gradle never prints a report.
+adb logcat -c >/dev/null 2>&1 || true
 # Suppress the immersive-mode cling and animations so screenshots are clean.
 adb shell settings put secure immersive_mode_confirmations confirmed || true
 adb shell settings put global window_animation_scale 0 || true
@@ -21,7 +24,6 @@ adb shell settings put global animator_duration_scale 0 || true
 # ignores, so the emulator console injects the vector instead.
 rotation_helper_pid=""
 if [ "$device_name" = "phone" ]; then
-  adb logcat -c >/dev/null 2>&1 || true
   (
     adb logcat -s LumenRotate:I 2>/dev/null | while IFS= read -r line; do
       case "$line" in
@@ -33,7 +35,13 @@ if [ "$device_name" = "phone" ]; then
   rotation_helper_pid=$!
 fi
 
-./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || exit_code=$?
+# Hard cap on the instrumentation run: per-test timeouts already fail fast, this
+# stops Gradle itself from waiting forever on a wedged device or test process.
+timeout --signal=TERM --kill-after=30s 1500 \
+  ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace || exit_code=$?
+if [ "$exit_code" -eq 124 ] || [ "$exit_code" -eq 137 ]; then
+  echo "connectedDebugAndroidTest melewati batas 1500 detik" >&2
+fi
 
 if [ -n "$rotation_helper_pid" ]; then
   kill "$rotation_helper_pid" 2>/dev/null || true

@@ -164,6 +164,12 @@ Aturan tetap dari pemilik repo:
 - Baris pil Semua/Favorit/Riwayat di hero memakai fade 28 dp di tepi kanan (tag
   `home_actions_fade`) yang hanya tampil saat `ScrollState.canScrollForward`, plus spacer
   28 dp supaya pil terakhir tidak tertutup fade.
+- Batas waktu test instrumented: `RealStreamPlaybackTest` memakai `@Test(timeout = 60_000)`,
+  batas total 45 detik, maksimal 4 channel, dan berhenti setelah satu channel siap serta
+  berpenanda; test lain memakai `@Test(timeout)` 90-180 detik. `.github/workflows/emulator.yml`
+  memberi step test `timeout-minutes: 30`, skrip runner membungkus
+  `connectedDebugAndroidTest` dengan `timeout 1500`, dan logcat dibersihkan sebelum test agar
+  artifact menunjukkan test terakhir yang dimulai saat terjadi hang.
 - `VideoVisibility` di androidTest mengambil screenshot lalu menyampel 5x5 piksel di
   tengah layar dan gagal bila semuanya hitam pekat, sehingga overlay opaque yang menutupi
   video tertangkap otomatis. Sampel diulang sampai 4 detik karena frame pertama setelah
