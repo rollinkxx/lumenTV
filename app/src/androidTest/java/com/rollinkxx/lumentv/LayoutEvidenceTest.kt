@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
@@ -84,7 +85,9 @@ class LayoutEvidenceTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag(TestTags.HOME_DRAWER).assertExists()
-            composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_LABEL).assertCountEquals(0)
+            composeRule.onNodeWithTag(TestTags.BROWSE_HEADER).assertExists()
+            // The rail is icon-only in 2.1.0, so its labels never reach the tree.
+            composeRule.onAllNodesWithText("Cari").assertCountEquals(0)
             // Header strings are pinned exactly; truncation itself is measured from
             // the real onTextLayout pass in BrowseHeaderLayoutTest.
             val catalog = readCatalog(context)
@@ -102,19 +105,40 @@ class LayoutEvidenceTest {
         val expected = firstCategoryName(context)
         ActivityScenario.launch<MainActivity>(
             Intent(context, MainActivity::class.java),
-        ).use {
+        ).use { scenario ->
+            var isTv = false
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
             composeRule.waitUntil(timeoutMillis = 90_000) {
                 composeRule.onAllNodesWithTag(TestTags.HOME_GRID)
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag(TestTags.HOME_GRID)
-                .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
-            composeRule.waitUntil(timeoutMillis = 30_000) {
-                composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)
-                    .fetchSemanticsNodes().isNotEmpty()
+            if (isTv) {
+                composeRule.onNodeWithTag(TestTags.HOME_GRID)
+                    .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
+                composeRule.waitUntil(timeoutMillis = 30_000) {
+                    composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
+                    .performSemanticsAction(SemanticsActions.OnClick)
+            } else {
+                // The phone home has no category strip: the picker opens the list.
+                composeRule.waitUntil(timeoutMillis = 30_000) {
+                    composeRule.onAllNodesWithTag(TestTags.HOME_ACTION_CATEGORIES)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onNodeWithTag(TestTags.HOME_ACTION_CATEGORIES)
+                    .performSemanticsAction(SemanticsActions.OnClick)
+                composeRule.waitUntil(timeoutMillis = 30_000) {
+                    composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_PILL)
+                    .assertCountEquals(composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)
+                        .fetchSemanticsNodes().size)
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)[0]
+                    .performSemanticsAction(SemanticsActions.OnClick)
             }
-            composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
-                .performSemanticsAction(SemanticsActions.OnClick)
             composeRule.waitUntil(timeoutMillis = 30_000) {
                 composeRule.onAllNodesWithTag(TestTags.CHANNEL_GRID)
                     .fetchSemanticsNodes().isNotEmpty()
@@ -182,7 +206,7 @@ class LayoutEvidenceTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.waitUntil(timeoutMillis = 30_000) {
-                composeRule.onAllNodesWithTag(TestTags.HOME_CHANNEL)
+                composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE)
                     .fetchSemanticsNodes().isNotEmpty()
             }
             // The preselected row is the first channel with feed variants, which can
@@ -192,7 +216,7 @@ class LayoutEvidenceTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onAllNodesWithTag(TestTags.HOME_DRAWER_LIST)[0].performScrollToNode(
-                hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
+                hasTestTag(TestTags.CHANNEL_TILE) and isSelected(),
             )
             val root = composeRule.onRoot().getUnclippedBoundsInRoot()
             val drawer = composeRule.onNodeWithTag(TestTags.HOME_DRAWER)
@@ -223,7 +247,7 @@ class LayoutEvidenceTest {
                 drawer.right.value < root.width.value * 0.6f,
             )
             val selectedRows = composeRule.onAllNodes(
-                hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
+                hasTestTag(TestTags.CHANNEL_TILE) and isSelected(),
             ).fetchSemanticsNodes()
             assertTrue("tidak ada baris terpilih di drawer", selectedRows.isNotEmpty())
             assertTrue(

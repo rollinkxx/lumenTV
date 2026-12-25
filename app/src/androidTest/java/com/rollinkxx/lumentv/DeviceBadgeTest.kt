@@ -3,13 +3,11 @@ package com.rollinkxx.lumentv
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,8 +54,8 @@ class DeviceBadgeTest {
                     composeRule.onAllNodesWithTag(TestTags.HOME_GRID)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithTag(TestTags.HOME_GRID)
-                    .performScrollToNode(hasTestTag(TestTags.HOME_INDONESIA))
+                // The device marker puts the channel first, so the badge is in the
+                // first channel row of the home list.
                 composeRule.waitUntil(timeoutMillis = 30_000) {
                     composeRule.onAllNodesWithTag(
                         TestTags.DEVICE_BADGE,
@@ -101,10 +99,8 @@ class DeviceBadgeTest {
                     composeRule.onAllNodesWithTag(TestTags.HOME_GRID)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithTag(TestTags.HOME_GRID)
-                    .performScrollToNode(hasTestTag(TestTags.HOME_INDONESIA))
                 composeRule.waitUntil(timeoutMillis = 30_000) {
-                    composeRule.onAllNodesWithTag(TestTags.HOME_INDONESIA)
+                    composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
                 composeRule.waitUntil(timeoutMillis = 15_000) {

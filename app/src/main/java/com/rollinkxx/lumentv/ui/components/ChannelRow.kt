@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rollinkxx.lumentv.R
+import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.browse.BrowseMetrics
 import com.rollinkxx.lumentv.ui.theme.LumenColors
@@ -186,7 +188,10 @@ private fun RowMarkers(
         Spacer(Modifier.width(6.dp))
     }
     if (isDeviceVerified) {
-        DeviceBadge(compact = true)
+        DeviceBadge(
+            compact = true,
+            modifier = Modifier.testTag(TestTags.DEVICE_BADGE),
+        )
         Spacer(Modifier.width(6.dp))
     }
     if (hasFailed) {

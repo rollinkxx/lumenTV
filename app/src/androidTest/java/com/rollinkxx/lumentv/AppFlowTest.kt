@@ -4,7 +4,9 @@ import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -102,14 +104,36 @@ class AppFlowTest {
 
     @Test(timeout = 180_000)
     fun indonesiaFilterShowsPriorityChannels() {
+        val isTv = isTelevision()
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
+        }
+        // TV keeps the rows in the drawer, the phone lists them on the home screen.
+        val listTag = if (isTv) TestTags.HOME_DRAWER_LIST else TestTags.HOME_GRID
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(TestTags.FILTER_INDONESIA)
+                .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(TestTags.FILTER_INDONESIA)
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("RCTI").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE).fetchSemanticsNodes().isNotEmpty()
         }
+        val rows = composeRule.onAllNodesWithTag(TestTags.CHANNEL_TILE)
+        val rowCount = rows.fetchSemanticsNodes().size
+        assertTrue("daftar filter Indonesia kosong", rowCount > 1)
+        // Every visible row must belong to Indonesia: the subtitle carries the country.
+        for (index in 0 until rowCount) {
+            rows[index].assertTextContains("Indonesia", substring = true)
+        }
+        // A priority channel from the disclaimer list is present in the same list.
+        composeRule.onAllNodesWithTag(listTag)[0]
+            .performScrollToNode(hasText("RCTI", substring = true))
+        assertTrue(
+            "RCTI tidak muncul di daftar filter Indonesia",
+            composeRule.onAllNodesWithText("RCTI", substring = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
         captureScreenshot("00-home-indonesia-filter")
     }
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
@@ -114,7 +115,8 @@ class BrowseHeaderLayoutTest {
         }
         composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_ITEM)
             .assertCountEquals(RAIL_ITEMS.size)
-        composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_LABEL).assertCountEquals(0)
+        // Icon-only rail: no label text is rendered next to the buttons.
+        composeRule.onAllNodesWithText("Cari").assertCountEquals(0)
         RAIL_ITEMS.forEach { description ->
             composeRule.onNodeWithContentDescription(description).assertExists()
         }
@@ -130,6 +132,7 @@ class BrowseHeaderLayoutTest {
             countryLabel = label
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag(TestTags.BROWSE_HEADER).assertExists()
         val host = composeRule.onNodeWithTag(HOST).getUnclippedBoundsInRoot()
         assertEquals(
             "tinggi header bukan ${BrowseMetrics.HeaderHeight}",

@@ -131,6 +131,7 @@ fun BrowseHeader(
             .fillMaxWidth()
             .height(BrowseMetrics.HeaderHeight)
             .background(LumenColors.Header)
+            .testTag(TestTags.BROWSE_HEADER)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -365,7 +366,7 @@ fun BrowsePanel(
     modifier: Modifier = Modifier,
     onOpenVariant: ((Channel, Int) -> Unit)? = null,
     listTag: String? = null,
-    rowTag: String? = null,
+    rowTag: String = TestTags.CHANNEL_TILE,
     showRail: Boolean = isTv,
     showVariants: Boolean = true,
     showReloadFooter: Boolean = !isTv,
@@ -572,7 +573,7 @@ fun BrowsePanel(
                             editMode = editFavorites,
                             onRemove = { onToggleFavorite(channel.id) },
                             onClick = { onOpenChannel(channel) },
-                            modifier = if (rowTag != null) Modifier.testTag(rowTag) else Modifier,
+                            modifier = Modifier.testTag(rowTag),
                         )
                     }
                 }

@@ -153,7 +153,6 @@ fun HomeScreen(
                     showReloadFooter = false,
                     initialFocusRequester = drawerFocus,
                     listTag = TestTags.HOME_DRAWER_LIST,
-                    rowTag = TestTags.HOME_CHANNEL,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .floatingDrawer()
@@ -189,7 +188,6 @@ fun HomeScreen(
                 onCountry = onOpenCountryPicker,
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                 listTag = TestTags.HOME_GRID,
-                rowTag = TestTags.HOME_CHANNEL,
                 channelsLabel = stringResource(R.string.home_featured),
                 leadingContentFirst = true,
                 leadingContent = {

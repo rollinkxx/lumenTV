@@ -241,7 +241,11 @@ private fun PickerRow(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.size(8.dp))
-            Surface(color = LumenColors.Teal, shape = LumenShapes.Medium) {
+            Surface(
+                color = LumenColors.Teal,
+                shape = LumenShapes.Medium,
+                modifier = Modifier.testTag(TestTags.CATEGORY_PILL),
+            ) {
                 Text(
                     text = count.toString(),
                     color = LumenColors.TextPrimary,

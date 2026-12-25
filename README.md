@@ -336,10 +336,14 @@ izinkan pemasangan dari sumber tidak dikenal.
   terpotong pada 360/411/960 dp (diukur dari `hasVisualOverflow` hasil `onTextLayout`, dengan
   kasus kontrol 200 karakter yang memang harus terdeteksi), rel ikon 38 dp tanpa label,
   warna baris terpilih #1D4ED8 dan garis tepi #3B82F6 yang dibaca langsung dari piksel
-  (`ChannelRowStyleTest`), bar atas dan bar bawah pemutar, serta pemutaran channel
-  terverifikasi dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional
-  memakai media lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh
-  jaringan.
+  (`ChannelRowStyleTest`), filter Indonesia yang hanya menyisakan baris Indonesia dengan RCTI
+  tetap ada di daftar, badge perangkat di baris channel beserta aksi Lupakan, bar atas dan
+  bar bawah pemutar, serta pemutaran channel terverifikasi dengan internet nyata yang
+  sekaligus memeriksa penanda lokal. Kategori dibuka lewat strip di TV dan lewat dialog
+  Pilih Kategori di HP; `BROWSE_HEADER`, `CHANNEL_TILE`, `CATEGORY_PILL`, dan
+  `RELOAD_PLAYLIST` adalah tag stabil untuk header, baris channel, pil jumlah, dan tombol
+  muat ulang. Test fungsional memakai media lokal `androidTest/assets`; hanya
+  `RealStreamPlaybackTest` yang menyentuh jaringan.
 
 ## CI
 

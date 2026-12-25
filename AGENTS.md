@@ -113,7 +113,11 @@ Aturan tetap dari pemilik repo:
   `POWER_BUTTON`, `VARIANT_ROW`, `VARIANT_PILL`, `VARIANT_PILL_ACTIVE`, `RELOAD_PLAYLIST`,
   `HOME_ACTIONS`, `HOME_ACTION_CATEGORIES`, `CATEGORY_DIALOG`, `CATEGORY_DIALOG_TITLE`,
   `CATEGORY_DIALOG_ROW`, `COUNTRY_DIALOG`, `COUNTRY_DIALOG_TITLE`, `COUNTRY_DIALOG_ROW`,
-  `DIALOG_CANCEL`.
+  `DIALOG_CANCEL`, `BROWSE_HEADER`, `CATEGORY_PILL`. Tag stabil 2.1.0: header drawer
+  `BROWSE_HEADER`, baris channel selalu `CHANNEL_TILE` (default `rowTag` di `BrowsePanel`,
+  termasuk drawer TV), pil jumlah di dialog kategori `CATEGORY_PILL`, tombol bawah
+  `RELOAD_PLAYLIST`. Tag usang `BROWSE_RAIL_LABEL` dan `CHANNEL_ROW` dihapus karena tidak
+  ada node yang memakainya.
 - Splash aktif di `LumenRoot` (bukan di MainActivity): katalog dibaca selama splash dengan
   durasi minimal 2.000 ms, status koneksi dari `ConnectivityManager`, versi dari
   PackageManager (`AppInfo`). MainActivity hanya memanggil `LumenTheme { LumenRoot(isTv) }`.
@@ -155,7 +159,13 @@ Aturan tetap dari pemilik repo:
   `HOME_ACTION_CATEGORIES`) lewat `leadingContentFirst = true`, lalu chip filter, lalu baris
   channel, dan tombol "Muat ulang playlist" (`RELOAD_PLAYLIST`) sebagai footer tetap. Strip
   Indonesia/kategori/negara hanya ada di TV; di HP kategori dan negara dibuka dari dialog,
-  jadi `AppFlowTest` membuka kategori lewat `HOME_ACTION_CATEGORIES` pada AVD HP.
+  jadi `AppFlowTest` dan `LayoutEvidenceTest` membuka kategori lewat
+  `HOME_ACTION_CATEGORIES` lalu `CATEGORY_DIALOG_ROW` pada AVD HP. `indonesiaFilterShowsPriorityChannels`
+  menekan `FILTER_INDONESIA` lalu memastikan semua baris terlihat memuat "Indonesia" dan
+  RCTI bisa dicapai dengan `performScrollToNode` pada daftar yang aktif
+  (`HOME_DRAWER_LIST` di TV, `HOME_GRID` di HP). `DeviceBadgeTest` tidak lagi mencari strip
+  Indonesia: penanda perangkat mengurutkan channel ke baris pertama, jadi badge
+  `DEVICE_BADGE` di `ChannelRow` langsung terlihat dan hilang setelah aksi Lupakan.
 - Dialog 2.1.0: Pilih Kategori dan Pilih Negara memakai `PickerDialog` (Dialog tanpa
   platform default width, panel #0F1E2E sudut 24 dp, judul 24 sp bold, baris 72 dp dengan
   pil jumlah #0E7490, baris terpilih #1D4ED8 + garis 2 dp #3B82F6, footer logo + Batal).
