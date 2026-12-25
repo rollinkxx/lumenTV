@@ -329,6 +329,12 @@ izinkan pemasangan dari sumber tidak dikenal.
   `assembleDebug`, `assembleRelease`, `testDebugUnitTest`, `lintDebug`. Bila repository
   secret `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, dan `KEY_PASSWORD` tersedia,
   keystore di-decode ke `$RUNNER_TEMP` lalu APK release ditandatangani di runner.
+- Bukti screenshot: runner menyetel `hide_error_dialogs=1` dan `anr_show_background=0`
+  sebelum test lalu mengembalikan nilai lamanya saat selesai. `ScreenshotSupport` menolak
+  frame yang masih memuat dialog crash/ANR, menutup dialog dengan BACK/CLOSE_SYSTEM_DIALOGS,
+  menunggu fokus kembali ke `com.rollinkxx.lumentv`, mengulang maksimal tiga kali dengan jeda
+  2 detik, dan menggagalkan test bila frame tetap kotor. Screenshot PiP memakai
+  `requireAppFocus = false` karena launcher memang bisa memegang fokus.
 - `.github/workflows/emulator.yml`: dua AVD dengan `reactivecircus/android-emulator-runner@v2`,
   yaitu Android TV `x86_64` API 36 dan HP `google_apis` API 34 `x86_64`. Step test dibatasi
   `timeout-minutes: 30`; skrip runner juga membungkus Gradle dengan `timeout 1500` dan

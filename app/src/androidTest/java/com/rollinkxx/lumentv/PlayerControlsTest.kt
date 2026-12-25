@@ -318,7 +318,7 @@ class PlayerControlsTest {
             assertTrue("overlay kontrol masih tampil saat PiP", awaitOverlayHidden(scenario))
             // Let the PiP transition animation finish before grabbing evidence.
             Thread.sleep(PIP_SETTLE_MS)
-            captureScreenshot("08-player-minimized")
+            ScreenshotSupport.capture("08-player-minimized", requireAppFocus = false)
 
             // Expand path: the activity reports leaving PiP, controls come back and
             // the same channel/playback state is still there.
@@ -334,7 +334,7 @@ class PlayerControlsTest {
                 assertEquals("channel hilang setelah keluar PiP", channelIdBefore, state.channel?.id)
                 assertTrue("stream hilang setelah keluar PiP", state.streams.isNotEmpty())
             }
-            captureScreenshot("09-player-expanded")
+            ScreenshotSupport.capture("09-player-expanded", requireAppFocus = false)
         }
     }
 
@@ -388,7 +388,7 @@ class PlayerControlsTest {
                 awaitOverlayHidden(scenario),
             )
             Thread.sleep(PIP_SETTLE_MS)
-            captureScreenshot("10-auto-pip")
+            ScreenshotSupport.capture("10-auto-pip", requireAppFocus = false)
         }
     }
 

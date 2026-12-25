@@ -7,6 +7,33 @@ device_name="${1:?device name is required}"
 exit_code=0
 
 mkdir -p artifacts
+
+restore_global_setting() {
+  local key="$1" value="$2"
+  if [ -z "$value" ] || [ "$value" = "null" ]; then
+    adb shell settings delete global "$key" >/dev/null 2>&1 || true
+  else
+    adb shell settings put global "$key" "$value" >/dev/null 2>&1 || true
+  fi
+}
+
+restore_emulator_settings() {
+  restore_global_setting hide_error_dialogs "$previous_hide_error_dialogs"
+  restore_global_setting anr_show_background "$previous_anr_show_background"
+}
+
+# Hide crash and ANR dialogs so a launcher or background app that stops
+# responding cannot cover the evidence screenshots. Restored on exit.
+previous_hide_error_dialogs="$(adb shell settings get global hide_error_dialogs 2>/dev/null | tr -d '\r')"
+previous_anr_show_background="$(adb shell settings get global anr_show_background 2>/dev/null | tr -d '\r')"
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put global anr_show_background 0 || true
+trap restore_emulator_settings EXIT
+{
+  echo "hide_error_dialogs=1 (was ${previous_hide_error_dialogs:-null})"
+  echo "anr_show_background=0 (was ${previous_anr_show_background:-null})"
+} > "artifacts/display-settings-${device_name}.log"
+
 # Log whether the emulator guest can reach the internet before the tests run.
 adb shell ping -c 2 -W 2 8.8.8.8 > "artifacts/connectivity-${device_name}.log" 2>&1 || true
 adb shell pm list features > "artifacts/features-${device_name}.log" 2>&1 || true
@@ -79,6 +106,14 @@ adb shell am force-stop com.rollinkxx.lumentv || true
 adb shell am start -W -n com.rollinkxx.lumentv/.MainActivity \
     > "artifacts/cold-start-${device_name}.txt" 2>&1 || true
 sleep 15
+# Do not capture a launcher dialog: dismiss it and wait for the app to own focus.
+for _attempt in 1 2 3; do
+  if adb shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*com.rollinkxx.lumentv"; then
+    break
+  fi
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 2
+done
 adb exec-out screencap -p > "artifacts/screenshot-${device_name}-launch.png" || true
 adb logcat -d -v threadtime > "artifacts/logcat-${device_name}-after-launch.log" || true
 

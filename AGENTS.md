@@ -175,6 +175,15 @@ Aturan tetap dari pemilik repo:
   memberi step test `timeout-minutes: 30`, skrip runner membungkus
   `connectedDebugAndroidTest` dengan `timeout 1500`, dan logcat dibersihkan sebelum test agar
   artifact menunjukkan test terakhir yang dimulai saat terjadi hang.
+- Bukti screenshot bersih: `run-instrumented-tests.sh` menyimpan nilai
+  `hide_error_dialogs`/`anr_show_background`, menyetel 1/0 sebelum test, dan memulihkannya lewat
+  `trap ... EXIT` (dicatat di `artifacts/display-settings-<device>.log`). `ScreenshotSupport`
+  memeriksa `dumpsys window`: dialog "Application Not Responding"/"has stopped" ditutup dengan
+  BACK, `CLOSE_SYSTEM_DIALOGS`, lalu ENTER, fokus harus `com.rollinkxx.lumentv` (kecuali
+  screenshot PiP 08/09/10 yang memakai `requireAppFocus = false`), maksimal tiga percobaan
+  dengan jeda 2 detik; bila tetap kotor, frame disimpan sebagai `<name>-dirty` dan test gagal.
+  Log `LumenEvidence` mencatat percobaan dan fokus tiap screenshot. Screenshot launch setelah
+  test juga menunggu fokus aplikasi sebelum `screencap`.
 - `VideoVisibility` di androidTest mengambil screenshot lalu menyampel 5x5 piksel di
   tengah layar dan gagal bila semuanya hitam pekat, sehingga overlay opaque yang menutupi
   video tertangkap otomatis. Sampel diulang sampai 4 detik karena frame pertama setelah
