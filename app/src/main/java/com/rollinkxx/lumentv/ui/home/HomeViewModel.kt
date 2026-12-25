@@ -29,6 +29,7 @@ data class HomeUiState(
     val favoritesCount: Int = 0,
     val historyCount: Int = 0,
     val filter: ChannelFilter = ChannelFilter.VERIFIED,
+    val deviceVerified: Set<String> = emptySet(),
     val featured: List<Channel> = emptyList(),
     val featuredCount: Int = 0,
     val indonesia: List<Channel> = emptyList(),
@@ -51,6 +52,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.library.history.collect { history ->
                 _state.update { it.copy(historyCount = history.size) }
+            }
+        }
+        viewModelScope.launch {
+            container.playbackMemory.deviceVerifications().collect { verifications ->
+                _state.update { it.copy(deviceVerified = verifications.channelIds) }
+                refreshFeatured()
             }
         }
     }
@@ -90,19 +97,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private fun refreshFeatured() {
         val loaded = catalog ?: return
         val filter = _state.value.filter
+        val deviceVerified = _state.value.deviceVerified
         viewModelScope.launch {
             val (featured, count, indonesia) = withContext(Dispatchers.Default) {
-                val pool = ChannelFilters.apply(loaded.channels, filter)
-                val ordered = pool.sortedWith(channelOrder)
+                val pool = ChannelFilters.apply(loaded.channels, filter, deviceVerified)
+                val ordered = pool.sortedWith(featuredOrder(deviceVerified))
                 val local = if (filter == ChannelFilter.INDONESIA) {
                     pool
                 } else {
-                    ChannelFilters.apply(loaded.inCountry(INDONESIA), filter)
+                    ChannelFilters.apply(loaded.inCountry(INDONESIA), filter, deviceVerified)
                 }
                 Triple(
                     ordered.take(FEATURED_LIMIT),
                     pool.size,
-                    local.sortedWith(indonesiaOrder).take(INDONESIA_LIMIT),
+                    local.sortedWith(localOrder(deviceVerified)).take(INDONESIA_LIMIT),
                 )
             }
             _state.update {
@@ -129,6 +137,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val channelOrder = compareByDescending<Channel> { it.isVerified }
             .thenBy { it.name.lowercase() }
 
+        fun featuredOrder(deviceVerified: Set<String>): Comparator<Channel> =
+            compareBy<Channel> { channel ->
+                if (channel.id in deviceVerified) 0 else 1
+            }.then(channelOrder)
+
         val indonesiaOrder = compareBy<Channel> {
             val name = it.name.uppercase()
             PRIORITY_NAMES.indexOfFirst { priority -> name == priority }.let { index ->
@@ -136,5 +149,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
         }.thenByDescending { it.isVerified }
             .thenBy { it.name.lowercase() }
+
+        fun localOrder(deviceVerified: Set<String>): Comparator<Channel> =
+            compareBy<Channel> { channel ->
+                if (channel.id in deviceVerified) 0 else 1
+            }.then(indonesiaOrder)
     }
 }

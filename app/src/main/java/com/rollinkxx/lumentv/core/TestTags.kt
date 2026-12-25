@@ -29,4 +29,10 @@ object TestTags {
     const val PLAYER_TRYING_STREAM = "player_trying_stream"
     const val HOME_HERO = "home_hero"
     const val HOME_CHANNEL = "home_channel"
+    const val HOME_ACTIONS_FADE = "home_actions_fade"
+    const val DEVICE_BADGE = "device_badge"
+    const val FORGET_DEVICE_VERIFICATION = "forget_device_verification"
+    const val PLAYER_STREAM_ROW = "player_stream_row"
+    const val PLAYER_STREAM_CHIP = "player_stream_chip"
+    const val PLAYER_STREAM_CHIP_ACTIVE = "player_stream_chip_active"
 }

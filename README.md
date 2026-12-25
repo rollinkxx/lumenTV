@@ -9,7 +9,7 @@ sepuluh playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar 
 dibuka tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata dan diberi status
 per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi jaringan Indonesia), atau `dead`.
 
-## Fitur v1.3.1
+## Fitur v1.3.2
 
 - Beranda dengan hero bergradien, statistik katalog, kolom pencarian, section Indonesia,
   chip kategori dan negara (chip Indonesia di urutan depan), serta daftar channel pilihan.
@@ -17,6 +17,20 @@ per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi jaringan Indonesia), 
   Toggle berisi Terverifikasi, Indonesia, dan Semua. Channel geo memakai badge emas
   "Perlu jaringan Indonesia" (atau "Akses terbatas" untuk host non-Indonesia), sedangkan
   channel ok memakai badge Terverifikasi.
+- Verifikasi lokal perangkat: setelah sebuah channel benar-benar diputar minimal 5 detik
+  tanpa error, aplikasi menyimpan `channelId`, `streamUrl`, dan `verifiedAt` di DataStore.
+  Channel itu memakai badge hijau "Jalan di perangkat ini" sebagai status utama (badge geo
+  tetap tampil sebagai informasi di bawahnya) dan didahulukan di section Indonesia serta di
+  daftar filter Terverifikasi. Penanda tidak pernah dibuat hanya karena URL valid.
+  Penanda bisa dihapus lewat tombol "Lupakan status perangkat" di kontrol player, yang bisa
+  dijangkau D-pad di TV.
+- Kontrol player ditata ulang: tombol Kembali, Favorit, dan Perkecil berada di baris atas,
+  judul channel berada di bawahnya dengan lebar maksimum dan ellipsis, dan area atas memakai
+  scrim gradien supaya tidak menabrak watermark siaran. Chip kualitas yang aktif terisi penuh
+  dan satu-satunya elemen yang menulis "Sedang diputar"; baris chip bisa digeser bila stream
+  lebih dari tiga.
+- Baris pil Semua/Favorit/Riwayat di beranda memberi fade di tepi kanan saat masih bisa
+  digeser, sehingga pil terakhir tidak terlihat terpotong.
 - Kartu channel dengan logo bulat, nama, negara, badge kualitas, dan badge status. Saat logo
   kosong atau gagal dimuat, kartu menampilkan avatar inisial berwarna, bukan lingkaran hitam.
   Fokus D-pad di TV diperjelas dengan skala dan aksen warna.
@@ -170,7 +184,7 @@ sehingga ikut terunggah.
 | Coil | 2.7.0 |
 | compileSdk / targetSdk | 35 |
 | minSdk | 24 |
-| versionCode / versionName | 5 / 1.3.1 |
+| versionCode / versionName | 6 / 1.3.2 |
 
 `minSdk 24` dipilih karena Compose, Media3, dan Compose for TV mendukung API 21+, sementara
 Android TV yang masih dipakai sehari-hari umumnya API 24+. `compileSdk`/`targetSdk 35`
@@ -284,7 +298,10 @@ izinkan pemasangan dari sumber tidak dikenal.
   urutan stabil, id unik), parsing field health, urutan stream terverifikasi, filter
   Terverifikasi (ok+geo) dan Indonesia, konsistensi status geo/dead per stream, channel
   target Indonesia, serta logika indeks, pencarian, favorit/riwayat, dan pemilihan stream
-  cadangan.
+  cadangan. Untuk penanda lokal: recorder hanya menulis setelah 5 detik playback dan tidak
+  menulis bila playback berhenti atau dibatalkan, encode/decode serta hapus penanda,
+  kegagalan decode jatuh ke himpunan kosong, channel dengan penanda lokal tetap tampil di
+  filter Terverifikasi dan diurutkan paling depan.
 - Unit test Python (`tools/test_fetch_channels.py`): parsing M3U beserta header
   `EXTVLCOPT`, pemetaan `group-title` ke kategori/negara, dedupe dan pembatasan 3 stream saat
   penggabungan sumber, klasifikasi geo/dead, per-source summary, serta aturan penerapan
@@ -297,7 +314,9 @@ izinkan pemasangan dari sumber tidak dikenal.
   mendukung PiP dan lewat Home di HP (playback lanjut, overlay hilang, state utuh saat
   expand), fallback otomatis ke stream berikutnya dengan indikator "Mencoba stream lain",
   ingatan stream terakhir yang berhasil di DataStore, pesan gagal total beserta tombol coba
-  lagi, serta pemutaran channel terverifikasi dengan internet nyata. Test fungsional memakai
+  lagi, badge "Jalan di perangkat ini" di beranda beserta penghapusannya lewat tombol player,
+  chip kualitas aktif yang unik dan baris chip yang bisa digeser, serta pemutaran channel
+  terverifikasi dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional memakai
   media lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 
 ## CI

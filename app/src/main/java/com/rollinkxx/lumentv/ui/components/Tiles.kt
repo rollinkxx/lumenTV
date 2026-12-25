@@ -71,6 +71,7 @@ fun ChannelTile(
     hasFailed: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isDeviceVerified: Boolean = false,
     focusRequester: FocusRequester? = null,
 ) {
     val tileModifier = modifier
@@ -88,7 +89,7 @@ fun ChannelTile(
                 ),
             ),
         ) {
-            ChannelTileContent(channel, isTv, isFavorite, hasFailed)
+            ChannelTileContent(channel, isTv, isFavorite, hasFailed, isDeviceVerified)
         }
     } else {
         Card(
@@ -97,7 +98,7 @@ fun ChannelTile(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = LumenColors.Surface),
         ) {
-            ChannelTileContent(channel, isTv, isFavorite, hasFailed)
+            ChannelTileContent(channel, isTv, isFavorite, hasFailed, isDeviceVerified)
         }
     }
 }
@@ -108,6 +109,7 @@ private fun ColumnScope.ChannelTileContent(
     isTv: Boolean,
     isFavorite: Boolean,
     hasFailed: Boolean,
+    isDeviceVerified: Boolean,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -148,22 +150,28 @@ private fun ColumnScope.ChannelTileContent(
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(16.dp),
                 )
             }
-            if (channel.isVerified) {
-                VerifiedBadge(
-                    compact = !isTv,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .testTag(TestTags.VERIFIED_BADGE),
-                )
-            } else if (channel.isGeo) {
-                GeoBadge(
-                    country = channel.country,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .testTag(TestTags.GEO_BADGE),
-                )
+            Column(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (isDeviceVerified) {
+                    DeviceBadge(
+                        compact = !isTv,
+                        modifier = Modifier.testTag(TestTags.DEVICE_BADGE),
+                    )
+                }
+                if (channel.isVerified) {
+                    VerifiedBadge(
+                        compact = !isTv,
+                        modifier = Modifier.testTag(TestTags.VERIFIED_BADGE),
+                    )
+                } else if (channel.isGeo) {
+                    GeoBadge(
+                        country = channel.country,
+                        modifier = Modifier.testTag(TestTags.GEO_BADGE),
+                    )
+                }
             }
         }
         Text(
@@ -268,6 +276,37 @@ fun GeoBadge(country: String?, modifier: Modifier = Modifier) {
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
         )
+    }
+}
+
+@Composable
+fun DeviceBadge(compact: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        color = LumenColors.Lime.copy(alpha = 0.95f),
+        contentColor = LumenColors.BackgroundDeep,
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+        ) {
+            if (!compact) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = LumenColors.BackgroundDeep,
+                    modifier = Modifier.size(12.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+            }
+            Text(
+                text = stringResource(R.string.device_badge),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
     }
 }
 

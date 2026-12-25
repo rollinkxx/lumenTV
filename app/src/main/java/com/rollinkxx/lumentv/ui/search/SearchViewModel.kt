@@ -24,6 +24,7 @@ data class SearchUiState(
     val verifiedOnly: Boolean = true,
     val favorites: Set<String> = emptySet(),
     val failed: Set<String> = emptySet(),
+    val deviceVerified: Set<String> = emptySet(),
 )
 
 class SearchViewModel(private val container: AppContainer) : ViewModel() {
@@ -45,6 +46,12 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { it.copy(failed = failed) }
             }
         }
+        viewModelScope.launch {
+            container.playbackMemory.deviceVerifications().collect { verifications ->
+                _state.update { it.copy(deviceVerified = verifications.channelIds) }
+                refreshResults()
+            }
+        }
     }
 
     fun onQueryChange(query: String) {
@@ -64,27 +71,25 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
             val catalog = runCatching { container.channelRepository.catalog() }.getOrNull()
             val found = withContext(Dispatchers.Default) { catalog?.search(needle).orEmpty() }
             matches = found
-            _state.update {
-                it.copy(
-                    results = ChannelFilters.apply(
-                        found,
-                        if (it.verifiedOnly) ChannelFilter.VERIFIED else ChannelFilter.ALL,
-                    ),
-                    totalMatches = found.size,
-                    isSearching = false,
-                )
-            }
+            _state.update { it.copy(totalMatches = found.size, isSearching = false) }
+            refreshResults()
         }
     }
 
     fun setVerifiedOnly(verifiedOnly: Boolean) {
         if (_state.value.verifiedOnly == verifiedOnly) return
+        _state.update { it.copy(verifiedOnly = verifiedOnly) }
+        refreshResults()
+    }
+
+    private fun refreshResults() {
+        val current = _state.value
         _state.update {
             it.copy(
-                verifiedOnly = verifiedOnly,
                 results = ChannelFilters.apply(
                     matches,
-                    if (verifiedOnly) ChannelFilter.VERIFIED else ChannelFilter.ALL,
+                    if (current.verifiedOnly) ChannelFilter.VERIFIED else ChannelFilter.ALL,
+                    current.deviceVerified,
                 ),
             )
         }

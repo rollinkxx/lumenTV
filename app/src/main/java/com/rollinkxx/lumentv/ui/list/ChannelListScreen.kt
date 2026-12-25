@@ -192,6 +192,7 @@ fun ChannelListScreen(
                         isTv = isTv,
                         isFavorite = channel.id in state.favorites,
                         hasFailed = channel.id in state.failed,
+                        isDeviceVerified = channel.id in state.deviceVerified,
                         onClick = { onOpenChannel(channel) },
                         modifier = Modifier.testTag(TestTags.CHANNEL_TILE),
                         focusRequester = if (isTv && channel.id == firstChannelId) {

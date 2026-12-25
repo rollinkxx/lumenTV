@@ -81,14 +81,23 @@ enum class ChannelFilter { VERIFIED, ALL, INDONESIA }
 /**
  * Filters shared by every channel list. Verified keeps reachable streams:
  * probes that only fail because of an Indonesian geo block (geo) stay visible
- * with a different badge.
+ * with a different badge. Channels the user already played on this device stay
+ * visible too, because a local playback proof is stronger than a remote probe.
  */
 object ChannelFilters {
     const val INDONESIA = "ID"
 
-    fun apply(channels: List<Channel>, filter: ChannelFilter): List<Channel> = when (filter) {
+    fun apply(
+        channels: List<Channel>,
+        filter: ChannelFilter,
+        deviceVerified: Set<String> = emptySet(),
+    ): List<Channel> = when (filter) {
         ChannelFilter.ALL -> channels
-        ChannelFilter.VERIFIED -> channels.filter { it.isVisible }
-        ChannelFilter.INDONESIA -> channels.filter { it.country == INDONESIA && it.isVisible }
+        ChannelFilter.VERIFIED -> channels.filter {
+            it.isVisible || it.id in deviceVerified
+        }
+        ChannelFilter.INDONESIA -> channels.filter {
+            it.country == INDONESIA && (it.isVisible || it.id in deviceVerified)
+        }
     }
 }

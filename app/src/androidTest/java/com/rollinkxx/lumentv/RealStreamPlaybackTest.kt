@@ -11,6 +11,7 @@ import com.rollinkxx.lumentv.data.model.CatalogFile
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.player.PlayerFailure
 import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,13 +43,15 @@ class RealStreamPlaybackTest {
         writeReport(report)
 
         val played = results.count { it.ready }
+        val deviceVerified = results.count { it.deviceVerified }
         Log.i(TAG, "real-stream summary device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} " +
-            "played=$played/${results.size}")
+            "played=$played/${results.size} deviceVerified=$deviceVerified")
         results.forEach { result ->
             Log.i(
                 TAG,
                 "real-stream ${result.id} ready=${result.ready} failure=${result.failure} " +
-                    "elapsedMs=${result.elapsedMs} url=${result.url}",
+                    "deviceVerified=${result.deviceVerified} elapsedMs=${result.elapsedMs} " +
+                    "url=${result.url}",
             )
         }
 
@@ -56,6 +59,10 @@ class RealStreamPlaybackTest {
         assertTrue(
             "tidak ada channel yang berhasil diputar di emulator dengan internet nyata",
             played >= 1,
+        )
+        assertTrue(
+            "playback siap tidak meninggalkan penanda lokal di perangkat",
+            deviceVerified >= 1,
         )
     }
 
@@ -68,8 +75,10 @@ class RealStreamPlaybackTest {
 
     private fun play(channel: Channel, context: android.content.Context): Result {
         val started = SystemClock.elapsedRealtime()
+        val container = (context.applicationContext as LumenTvApp).container
         var ready = false
         var failure: PlayerFailure? = null
+        var deviceVerified = false
         val intent = Intent(context, PlayerActivity::class.java)
             .putExtra(PlayerActivity.EXTRA_CHANNEL_ID, channel.id)
             .putExtra(PlayerActivity.EXTRA_TITLE, channel.name)
@@ -84,6 +93,17 @@ class RealStreamPlaybackTest {
                 if (ready || failure != null) break
                 Thread.sleep(POLL_INTERVAL_MS)
             }
+            if (ready) {
+                // The marker is only written after five seconds of error-free playback.
+                val markerDeadline = SystemClock.elapsedRealtime() + MARKER_TIMEOUT_MS
+                while (SystemClock.elapsedRealtime() < markerDeadline) {
+                    deviceVerified = runBlocking {
+                        container.playbackMemory.isDeviceVerified(channel.id)
+                    }
+                    if (deviceVerified) break
+                    Thread.sleep(POLL_INTERVAL_MS)
+                }
+            }
         }
         return Result(
             id = channel.id,
@@ -93,6 +113,7 @@ class RealStreamPlaybackTest {
             quality = channel.primaryStream?.quality,
             latencyMs = channel.latencyMs,
             ready = ready,
+            deviceVerified = deviceVerified,
             failure = failure?.let { it::class.simpleName },
             elapsedMs = SystemClock.elapsedRealtime() - started,
         )
@@ -105,6 +126,8 @@ class RealStreamPlaybackTest {
             append("  \"device\": \"").append(escape(Build.MODEL)).append("\",\n")
             append("  \"sdk\": ").append(Build.VERSION.SDK_INT).append(",\n")
             append("  \"played\": ").append(played).append(",\n")
+            append("  \"deviceVerified\": ")
+                .append(results.count { it.deviceVerified }).append(",\n")
             append("  \"total\": ").append(results.size).append(",\n")
             append("  \"channels\": [\n")
             results.forEachIndexed { index, result ->
@@ -116,6 +139,7 @@ class RealStreamPlaybackTest {
                 append("\"quality\": \"").append(escape(result.quality.orEmpty())).append("\", ")
                 append("\"probeLatencyMs\": ").append(result.latencyMs ?: -1).append(", ")
                 append("\"ready\": ").append(result.ready).append(", ")
+                append("\"deviceVerified\": ").append(result.deviceVerified).append(", ")
                 append("\"failure\": ").append(result.failure?.let { "\"$it\"" } ?: "null").append(", ")
                 append("\"elapsedMs\": ").append(result.elapsedMs)
                 append("}").append(if (index == results.lastIndex) "" else ",")
@@ -142,6 +166,7 @@ class RealStreamPlaybackTest {
         val quality: String?,
         val latencyMs: Int?,
         val ready: Boolean,
+        val deviceVerified: Boolean,
         val failure: String?,
         val elapsedMs: Long,
     )
@@ -150,6 +175,7 @@ class RealStreamPlaybackTest {
         const val TAG = "LumenTVRealStream"
         const val MAX_CHANNELS = 8
         const val PLAY_TIMEOUT_MS = 35_000L
+        const val MARKER_TIMEOUT_MS = 8_000L
         const val POLL_INTERVAL_MS = 250L
     }
 }

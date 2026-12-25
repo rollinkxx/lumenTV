@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -129,6 +131,7 @@ fun HomeScreen(
                                 isTv = isTv,
                                 isFavorite = false,
                                 hasFailed = false,
+                                isDeviceVerified = channel.id in state.deviceVerified,
                                 onClick = { onOpenChannel(channel) },
                                 modifier = Modifier
                                     .width(if (isTv) 210.dp else 150.dp)
@@ -230,6 +233,7 @@ fun HomeScreen(
                             isTv = isTv,
                             isFavorite = false,
                             hasFailed = false,
+                            isDeviceVerified = channel.id in state.deviceVerified,
                             onClick = { onOpenChannel(channel) },
                             modifier = Modifier.testTag(TestTags.HOME_CHANNEL),
                         )
@@ -250,6 +254,7 @@ private fun HomeHero(
     onOpenHistory: () -> Unit,
     searchFocusRequester: FocusRequester,
 ) {
+    val actionsScroll = rememberScrollState()
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -339,27 +344,52 @@ private fun HomeHero(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
-                ActionButton(isTv = isTv, onClick = onOpenAll) {
-                    Text(text = stringResource(R.string.home_action_all_count, state.totalChannels))
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(actionsScroll),
+                ) {
+                    ActionButton(isTv = isTv, onClick = onOpenAll) {
+                        Text(
+                            text = stringResource(
+                                R.string.home_action_all_count,
+                                state.totalChannels,
+                            ),
+                        )
+                    }
+                    ActionButton(isTv = isTv, onClick = onOpenFavorites) {
+                        Text(
+                            text = stringResource(
+                                R.string.home_action_favorites_count,
+                                state.favoritesCount,
+                            ),
+                        )
+                    }
+                    ActionButton(isTv = isTv, onClick = onOpenHistory) {
+                        Text(
+                            text = stringResource(
+                                R.string.home_action_history_count,
+                                state.historyCount,
+                            ),
+                        )
+                    }
+                    // Keeps the last pill clear of the fade so it stays fully readable.
+                    Spacer(Modifier.width(28.dp))
                 }
-                ActionButton(isTv = isTv, onClick = onOpenFavorites) {
-                    Text(
-                        text = stringResource(
-                            R.string.home_action_favorites_count,
-                            state.favoritesCount,
-                        ),
-                    )
-                }
-                ActionButton(isTv = isTv, onClick = onOpenHistory) {
-                    Text(
-                        text = stringResource(
-                            R.string.home_action_history_count,
-                            state.historyCount,
-                        ),
+                if (actionsScroll.canScrollForward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(28.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, LumenColors.Background),
+                                ),
+                            )
+                            .testTag(TestTags.HOME_ACTIONS_FADE),
                     )
                 }
             }
