@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.rollinkxx.lumentv.data.model.CatalogFile
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.player.PlayerFailure
+import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,7 +60,9 @@ class RealStreamPlaybackTest {
     }
 
     private fun readCatalog(context: android.content.Context): CatalogFile {
-        val raw = context.assets.open("channels.json").bufferedReader().use { it.readText() }
+        val raw = context.assets.open("channels.json.gzip").use { input ->
+            GZIPInputStream(input).bufferedReader().use { it.readText() }
+        }
         return Json { ignoreUnknownKeys = true }.decodeFromString(CatalogFile.serializer(), raw)
     }
 

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.core.TestTags
+import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.components.CategoryTile
@@ -111,9 +112,30 @@ fun HomeScreen(
                     FilterRow(
                         state = state,
                         isTv = isTv,
-                        onVerified = { viewModel.setVerifiedOnly(true) },
-                        onAll = { viewModel.setVerifiedOnly(false) },
+                        onFilter = viewModel::setFilter,
                     )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "section-indonesia") {
+                    SectionHeader(text = stringResource(R.string.home_indonesia), isTv = isTv)
+                }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "indonesia-row") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag(TestTags.HOME_INDONESIA),
+                    ) {
+                        items(state.indonesia, key = { "indonesia-${it.id}" }) { channel ->
+                            ChannelTile(
+                                channel = channel,
+                                isTv = isTv,
+                                isFavorite = false,
+                                hasFailed = false,
+                                onClick = { onOpenChannel(channel) },
+                                modifier = Modifier
+                                    .width(if (isTv) 210.dp else 150.dp)
+                                    .testTag(TestTags.HOME_CHANNEL),
+                            )
+                        }
+                    }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "section-categories") {
                     SectionHeader(text = stringResource(R.string.home_categories), isTv = isTv)
@@ -194,7 +216,7 @@ fun HomeScreen(
                         Box(modifier = Modifier.fillMaxWidth().height(220.dp)) {
                             VerifiedEmptyState(
                                 isTv = isTv,
-                                onShowAll = { viewModel.setVerifiedOnly(false) },
+                                onShowAll = { viewModel.setFilter(ChannelFilter.ALL) },
                             )
                         }
                     }
@@ -279,10 +301,13 @@ private fun HomeHero(
                             R.string.home_hero_stats,
                             state.totalChannels,
                             state.verifiedChannels,
+                            state.geoChannels,
                         ),
                         color = LumenColors.Gold,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -354,23 +379,30 @@ private fun HomeHero(
 private fun FilterRow(
     state: HomeUiState,
     isTv: Boolean,
-    onVerified: () -> Unit,
-    onAll: () -> Unit,
+    onFilter: (ChannelFilter) -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LumenChip(
             text = stringResource(R.string.filter_verified),
-            selected = state.verifiedOnly,
+            selected = state.filter == ChannelFilter.VERIFIED,
             isTv = isTv,
-            onClick = onVerified,
+            onClick = { onFilter(ChannelFilter.VERIFIED) },
             accent = LumenColors.Teal,
             modifier = Modifier.testTag(TestTags.FILTER_VERIFIED),
         )
         LumenChip(
-            text = stringResource(R.string.filter_all),
-            selected = !state.verifiedOnly,
+            text = stringResource(R.string.filter_indonesia),
+            selected = state.filter == ChannelFilter.INDONESIA,
             isTv = isTv,
-            onClick = onAll,
+            onClick = { onFilter(ChannelFilter.INDONESIA) },
+            accent = LumenColors.Gold,
+            modifier = Modifier.testTag(TestTags.FILTER_INDONESIA),
+        )
+        LumenChip(
+            text = stringResource(R.string.filter_all),
+            selected = state.filter == ChannelFilter.ALL,
+            isTv = isTv,
+            onClick = { onFilter(ChannelFilter.ALL) },
             modifier = Modifier.testTag(TestTags.FILTER_ALL),
         )
     }

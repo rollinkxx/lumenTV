@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,24 +89,40 @@ fun PlayerScreen(
 
     var controlsVisible by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
+    var indicator by remember { mutableStateOf<LevelIndicator?>(null) }
+    var indicatorRelease by remember { mutableIntStateOf(0) }
     val backFocus = remember { FocusRequester() }
+
+    LaunchedEffect(indicatorRelease) {
+        if (indicatorRelease == 0) return@LaunchedEffect
+        delay(INDICATOR_TIMEOUT_MS)
+        indicator = null
+    }
 
     fun keepControlsAlive() {
         interaction += 1
     }
 
-    fun changeBrightness(value: Float) {
+    fun changeBrightness(value: Float, fromGesture: Boolean = false) {
         val next = value.coerceIn(0f, 1f)
         brightness = next
         deviceControls?.setBrightness(next)
-        keepControlsAlive()
+        if (fromGesture) {
+            indicator = LevelIndicator(LevelKind.Brightness, next)
+        } else {
+            keepControlsAlive()
+        }
     }
 
-    fun changeVolume(value: Float) {
+    fun changeVolume(value: Float, fromGesture: Boolean = false) {
         val next = (value.coerceIn(0f, 1f) * maxVolume).roundToInt()
         volumeIndex = next
         deviceControls?.setVolume(next)
-        keepControlsAlive()
+        if (fromGesture) {
+            indicator = LevelIndicator(LevelKind.Volume, next.toFloat() / maxVolume)
+        } else {
+            keepControlsAlive()
+        }
     }
 
     LaunchedEffect(controlsVisible, interaction) {
@@ -160,11 +178,52 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (isTv) {
+                            Modifier
+                        } else {
+                            Modifier.testTag(TestTags.PLAYER_GESTURE)
+                        },
+                    )
                     .pointerInput(Unit) {
                         detectTapGestures {
                             controlsVisible = !controlsVisible
                             keepControlsAlive()
                         }
+                    }
+                    .pointerInput(Unit) {
+                        if (isTv) return@pointerInput
+                        var kind = LevelKind.Brightness
+                        var startValue = 0f
+                        var lastValue = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { offset ->
+                                kind = if (offset.x < size.width / 2f) {
+                                    LevelKind.Brightness
+                                } else {
+                                    LevelKind.Volume
+                                }
+                                startValue = if (kind == LevelKind.Brightness) {
+                                    brightness
+                                } else {
+                                    volumeIndex.toFloat() / maxVolume
+                                }
+                                lastValue = startValue
+                                indicator = LevelIndicator(kind, startValue)
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                val span = (size.height * GESTURE_SPAN_RATIO).coerceAtLeast(1f)
+                                lastValue = (lastValue - dragAmount / span).coerceIn(0f, 1f)
+                                if (kind == LevelKind.Brightness) {
+                                    changeBrightness(lastValue, fromGesture = true)
+                                } else {
+                                    changeVolume(lastValue, fromGesture = true)
+                                }
+                            },
+                            onDragEnd = { indicatorRelease += 1 },
+                            onDragCancel = { indicatorRelease += 1 },
+                        )
                     },
             )
 
@@ -256,37 +315,41 @@ fun PlayerScreen(
                     }
                 }
 
-                VerticalLevelSlider(
-                    description = stringResource(R.string.player_brightness),
-                    value = brightness,
-                    onChange = ::changeBrightness,
-                    isTv = isTv,
-                    trackHeight = if (portrait) 118 else 150,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = if (isTv) 32.dp else 20.dp)
-                        .testTag(TestTags.BRIGHTNESS_SLIDER),
-                    glyph = { tint -> BrightnessGlyph(tint = tint, modifier = Modifier.fillMaxSize()) },
-                )
+                if (isTv) {
+                    VerticalLevelSlider(
+                        description = stringResource(R.string.player_brightness),
+                        value = brightness,
+                        onChange = { changeBrightness(it) },
+                        isTv = true,
+                        trackHeight = if (portrait) 118 else 150,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 32.dp)
+                            .testTag(TestTags.BRIGHTNESS_SLIDER),
+                        glyph = { tint ->
+                            BrightnessGlyph(tint = tint, modifier = Modifier.fillMaxSize())
+                        },
+                    )
 
-                VerticalLevelSlider(
-                    description = stringResource(R.string.player_volume),
-                    value = volumeIndex.toFloat() / maxVolume,
-                    onChange = ::changeVolume,
-                    isTv = isTv,
-                    trackHeight = if (portrait) 118 else 150,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = if (isTv) 32.dp else 20.dp)
-                        .testTag(TestTags.VOLUME_SLIDER),
-                    glyph = { tint ->
-                        VolumeGlyph(
-                            level = volumeIndex.toFloat() / maxVolume,
-                            tint = tint,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    },
-                )
+                    VerticalLevelSlider(
+                        description = stringResource(R.string.player_volume),
+                        value = volumeIndex.toFloat() / maxVolume,
+                        onChange = { changeVolume(it) },
+                        isTv = true,
+                        trackHeight = if (portrait) 118 else 150,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 32.dp)
+                            .testTag(TestTags.VOLUME_SLIDER),
+                        glyph = { tint ->
+                            VolumeGlyph(
+                                level = volumeIndex.toFloat() / maxVolume,
+                                tint = tint,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        },
+                    )
+                }
 
                 if (onMinimize != null) {
                     ActionButton(
@@ -346,6 +409,53 @@ fun PlayerScreen(
             }
         }
 
+        if (!isInPictureInPicture && !isTv) {
+            indicator?.let { current ->
+                PlayerLevelIndicator(
+                    kind = current.kind,
+                    value = current.value,
+                    modifier = Modifier
+                        .align(
+                            if (current.kind == LevelKind.Brightness) {
+                                Alignment.CenterStart
+                            } else {
+                                Alignment.CenterEnd
+                            },
+                        )
+                        .padding(horizontal = 24.dp)
+                        .testTag(TestTags.GESTURE_INDICATOR),
+                )
+            }
+        }
+
+        if (!isInPictureInPicture && state.isTryingNextStream && state.failure == null) {
+            Surface(
+                color = Color(0xCC141C2E),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isTv) 88.dp else 64.dp)
+                    .testTag(TestTags.PLAYER_TRYING_STREAM),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = LumenColors.Gold,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.player_trying_stream),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
         if (!isInPictureInPicture && state.isBuffering && state.failure == null) {
             Column(
                 modifier = Modifier
@@ -391,7 +501,7 @@ fun PlayerScreen(
                 Text(
                     text = when (state.failure) {
                         PlayerFailure.NoStream -> stringResource(R.string.player_no_stream)
-                        else -> stringResource(R.string.player_error_hint)
+                        else -> stringResource(R.string.player_all_streams_failed)
                     },
                     color = LumenColors.TextSecondary,
                     style = MaterialTheme.typography.bodyMedium,
@@ -399,7 +509,11 @@ fun PlayerScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionButton(isTv = isTv, onClick = viewModel::retry) {
+                    ActionButton(
+                        isTv = isTv,
+                        onClick = viewModel::retry,
+                        modifier = Modifier.testTag(TestTags.PLAYER_RETRY),
+                    ) {
                         Text(text = stringResource(R.string.retry))
                     }
                     ActionButton(isTv = isTv, onClick = onClose) {
@@ -421,3 +535,5 @@ private fun Context.findActivity(): Activity? {
 }
 
 private const val CONTROLS_TIMEOUT_MS = 4_000L
+private const val INDICATOR_TIMEOUT_MS = 2_000L
+private const val GESTURE_SPAN_RATIO = 0.7f

@@ -85,18 +85,22 @@ class ChannelCatalogTest {
     }
 
     @Test
-    fun verifiedFilterKeepsOnlyVerifiedChannels() {
-        assertEquals(listOf("a"), ChannelFilters.apply(catalog.channels, verifiedOnly = false)
-            .filter { it.id == "a" }.map { it.id })
-        val verified = catalog.channels.mapIndexed { index, channel ->
-            if (index == 1) channel.copy(health = "ok") else channel
+    fun verifiedFilterKeepsOkAndGeoChannelsWithDifferentBadges() {
+        val mixed = catalog.channels.mapIndexed { index, channel ->
+            when (index) {
+                1 -> channel.copy(health = "ok")
+                2 -> channel.copy(health = "geo")
+                else -> channel
+            }
         }
-        assertEquals(
-            listOf("b"),
-            ChannelFilters.apply(verified, verifiedOnly = true).map { it.id },
-        )
-        assertTrue(ChannelFilters.apply(verified, verifiedOnly = false).size == 3)
-        assertEquals(1, catalog.verifiedCount(verified))
+        val visible = ChannelFilters.apply(mixed, ChannelFilter.VERIFIED)
+        assertEquals(listOf("b", "c"), visible.map { it.id })
+        assertTrue(visible[0].isVerified)
+        assertTrue(visible[1].isGeo)
+        assertEquals(3, ChannelFilters.apply(mixed, ChannelFilter.ALL).size)
+        val geoId = mixed.map { if (it.id == "a") it.copy(health = "geo") else it }
+        assertEquals(listOf("a", "b"), ChannelFilters.apply(geoId, ChannelFilter.INDONESIA).map { it.id })
+        assertEquals(1, catalog.verifiedCount(mixed))
     }
 
     @Test

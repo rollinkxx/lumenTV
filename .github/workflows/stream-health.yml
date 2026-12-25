@@ -5,6 +5,15 @@ name: Stream health
 
 on:
   workflow_dispatch:
+    inputs:
+      catalog:
+        description: "Catalog path to probe (JSON or .json.gz)"
+        required: false
+        default: "app/src/main/assets/channels.json.gzip"
+      max-streams:
+        description: "Streams to try per channel"
+        required: false
+        default: "3"
   schedule:
     # Every Monday at 03:17 UTC.
     - cron: "17 3 * * 1"
@@ -42,8 +51,13 @@ jobs:
           python-version: "3.12"
 
       - name: Probe shard
+        env:
+          CATALOG: ${{ inputs.catalog || 'app/src/main/assets/channels.json.gzip' }}
+          MAX_STREAMS: ${{ inputs.max-streams || '3' }}
         run: >-
           python3 tools/check_streams.py
+          --catalog "$CATALOG"
+          --max-streams "$MAX_STREAMS"
           --shard ${{ matrix.shard }}/4
           --threads 64
           --timeout 9
@@ -96,6 +110,8 @@ jobs:
 
           channels.sort(key=lambda item: str(item.get("id")))
           ok = sum(1 for item in channels if item.get("status") == "ok")
+          geo = sum(1 for item in channels if item.get("status") == "geo")
+          dead = sum(1 for item in channels if item.get("status") == "dead")
           by_stage = {}
           for item in channels:
               if item.get("status") != "ok":
@@ -108,7 +124,9 @@ jobs:
               "summary": {
                   "total": len(channels),
                   "ok": ok,
-                  "fail": len(channels) - ok,
+                  "geo": geo,
+                  "dead": dead,
+                  "fail": geo + dead,
                   "durationSec": round(duration, 1),
                   "failByStage": dict(sorted(by_stage.items())),
                   "shards": len(files),
@@ -120,7 +138,10 @@ jobs:
               json.dump(merged, handle, ensure_ascii=False, indent=1)
               handle.write("\n")
 
-          print(f"shards={len(files)} total={len(channels)} ok={ok} fail={len(channels) - ok}")
+          print(
+              f"shards={len(files)} total={len(channels)} "
+              f"ok={ok} geo={geo} dead={dead}"
+          )
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as handle:
@@ -128,7 +149,8 @@ jobs:
                   handle.write(f"- Shards merged: {len(files)}\n")
                   handle.write(f"- Channels checked: {len(channels)}\n")
                   handle.write(f"- OK: {ok}\n")
-                  handle.write(f"- Fail: {len(channels) - ok}\n")
+                  handle.write(f"- Geo: {geo}\n")
+                  handle.write(f"- Dead: {dead}\n")
                   handle.write(f"- Longest shard: {duration:.0f}s\n")
                   if by_stage:
                       handle.write("\n| Failure stage | Channels |\n| --- | --- |\n")

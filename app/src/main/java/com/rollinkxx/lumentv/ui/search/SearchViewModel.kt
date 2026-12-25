@@ -3,6 +3,7 @@ package com.rollinkxx.lumentv.ui.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rollinkxx.lumentv.AppContainer
+import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.ChannelFilters
 import com.rollinkxx.lumentv.data.model.Channel
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +66,10 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
             matches = found
             _state.update {
                 it.copy(
-                    results = ChannelFilters.apply(found, it.verifiedOnly),
+                    results = ChannelFilters.apply(
+                        found,
+                        if (it.verifiedOnly) ChannelFilter.VERIFIED else ChannelFilter.ALL,
+                    ),
                     totalMatches = found.size,
                     isSearching = false,
                 )
@@ -78,7 +82,10 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         _state.update {
             it.copy(
                 verifiedOnly = verifiedOnly,
-                results = ChannelFilters.apply(matches, verifiedOnly),
+                results = ChannelFilters.apply(
+                    matches,
+                    if (verifiedOnly) ChannelFilter.VERIFIED else ChannelFilter.ALL,
+                ),
             )
         }
     }

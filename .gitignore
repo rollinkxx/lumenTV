@@ -12,3 +12,5 @@ captures/
 !app/src/main/assets/*.json
 __pycache__/
 *.pyc
+.kotlin/
+!app/src/main/assets/*.json.gzip

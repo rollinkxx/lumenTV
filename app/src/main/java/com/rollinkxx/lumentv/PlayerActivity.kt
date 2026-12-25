@@ -42,6 +42,7 @@ class PlayerActivity : ComponentActivity() {
                 container = container,
                 channelId = intent.getStringExtra(EXTRA_CHANNEL_ID),
                 directUrl = intent.getStringExtra(EXTRA_STREAM_URL),
+                directUrls = intent.getStringArrayListExtra(EXTRA_STREAM_URLS).orEmpty(),
                 directTitle = intent.getStringExtra(EXTRA_TITLE),
             )
         }
@@ -75,8 +76,12 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val isTv = DeviceMode.isTelevision(this)
-        if (isTv) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestedOrientation = if (isTv) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            // SENSOR follows the device even when the user locked rotation in
+            // the system settings; USER would honour that lock.
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR
         }
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -221,6 +226,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_STREAM_URLS = "stream_urls"
         const val EXTRA_CHANNEL_ID = "extra_channel_id"
         const val EXTRA_STREAM_URL = "extra_stream_url"
         const val EXTRA_TITLE = "extra_title"

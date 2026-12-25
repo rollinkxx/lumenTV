@@ -12,6 +12,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.PlayerView
 import com.rollinkxx.lumentv.AppContainer
@@ -41,6 +42,7 @@ data class PlayerUiState(
     val isPlaying: Boolean = false,
     val isReady: Boolean = false,
     val isFavorite: Boolean = false,
+    val isTryingNextStream: Boolean = false,
     val failure: PlayerFailure? = null,
 )
 
@@ -49,6 +51,7 @@ class PlayerViewModel(
     private val container: AppContainer,
     private val channelId: String?,
     private val directUrl: String?,
+    private val directUrls: List<String> = emptyList(),
     private val directTitle: String?,
 ) : ViewModel() {
 
@@ -79,10 +82,18 @@ class PlayerViewModel(
             _state.update { it.copy(isBuffering = buffering, isReady = ready) }
             if (ready) {
                 cancelWatchdog()
-                _state.update { it.copy(failure = null) }
-                _state.value.channel?.let { channel ->
+                val current = _state.value
+                _state.update { it.copy(failure = null, isTryingNextStream = false) }
+                current.channel?.let { channel ->
                     container.library.addHistory(channel.id)
                     container.library.clearFailed(channel.id)
+                }
+                val key = playbackKey(current.channel, directTitle)
+                val stream = current.streams.getOrNull(current.currentStreamIndex)
+                if (key != null && stream != null) {
+                    viewModelScope.launch {
+                        container.playbackMemory.remember(key, stream.url)
+                    }
                 }
             } else if (buffering) {
                 startWatchdog()
@@ -170,6 +181,7 @@ class PlayerViewModel(
                 failure = null,
                 isBuffering = true,
                 isReady = false,
+                isTryingNextStream = false,
             )
         }
         startPlayer(current.streams[index])
@@ -186,16 +198,32 @@ class PlayerViewModel(
             val channel = channelId?.let { id ->
                 runCatching { container.channelRepository.channel(id) }.getOrNull()
             }
-            val streams: List<StreamSource> = when {
+            val baseStreams: List<StreamSource> = when {
                 channel != null && channel.streams.isNotEmpty() -> channel.streams
+                directUrls.isNotEmpty() -> directUrls
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .map { StreamSource(url = it) }
                 directUrl != null -> listOf(StreamSource(url = directUrl))
                 else -> emptyList()
             }
-            if (streams.isEmpty()) {
+            if (baseStreams.isEmpty()) {
                 _state.update {
                     it.copy(isLoading = false, isBuffering = false, failure = PlayerFailure.NoStream)
                 }
                 return@launch
+            }
+            val key = playbackKey(channel, directTitle)
+            val remembered = key?.let { runCatching { container.playbackMemory.lastStream(it) }.getOrNull() }
+            val streams = if (remembered != null) {
+                val index = baseStreams.indexOfFirst { it.url == remembered }
+                if (index > 0) {
+                    listOf(baseStreams[index]) + baseStreams.filterIndexed { i, _ -> i != index }
+                } else {
+                    baseStreams
+                }
+            } else {
+                baseStreams
             }
             _state.update {
                 it.copy(
@@ -206,6 +234,7 @@ class PlayerViewModel(
                     currentStreamIndex = 0,
                     isFavorite = channel?.id?.let { container.library.favorites.value.contains(it) } ?: false,
                     failure = null,
+                    isTryingNextStream = false,
                 )
             }
             startPlayer(streams[0])
@@ -237,6 +266,9 @@ class PlayerViewModel(
         }
         val dataSourceFactory = DefaultDataSource.Factory(container.appContext, httpDataSourceFactory)
         return DefaultMediaSourceFactory(dataSourceFactory)
+            // Fail fast so the next stream is tried instead of retrying the
+            // same dead host three times.
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
             .createMediaSource(MediaItem.fromUri(stream.url))
     }
 
@@ -251,6 +283,7 @@ class PlayerViewModel(
                     currentStreamIndex = next,
                     isBuffering = true,
                     isReady = false,
+                    isTryingNextStream = true,
                     failure = null,
                 )
             }
@@ -262,6 +295,7 @@ class PlayerViewModel(
                     isBuffering = false,
                     isPlaying = false,
                     isReady = false,
+                    isTryingNextStream = false,
                     failure = PlayerFailure.AllStreamsFailed,
                 )
             }
@@ -283,6 +317,9 @@ class PlayerViewModel(
         bufferingWatchdog?.cancel()
         bufferingWatchdog = null
     }
+
+    private fun playbackKey(channel: Channel?, title: String?): String? =
+        channel?.id ?: title?.takeIf { it.isNotBlank() }?.let { "direct:$it" }
 
     private companion object {
         const val DEFAULT_USER_AGENT = "LumenTV/1.0 (Android)"

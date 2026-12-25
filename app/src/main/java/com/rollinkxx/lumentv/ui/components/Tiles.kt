@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,11 +52,15 @@ import androidx.tv.material3.Border as TvBorder
 import androidx.tv.material3.Card as TvCard
 import androidx.tv.material3.CardDefaults as TvCardDefaults
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
 import com.rollinkxx.lumentv.R
+import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.data.model.CategoryInfo
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.data.model.CountryInfo
 import com.rollinkxx.lumentv.ui.theme.LumenColors
+import com.rollinkxx.lumentv.ui.theme.avatarAccent
 import com.rollinkxx.lumentv.ui.theme.categoryAccent
 
 @Composable
@@ -119,29 +125,7 @@ private fun ColumnScope.ChannelTileContent(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(if (isTv) 82.dp else 60.dp)
-                    .clip(CircleShape)
-                    .background(LumenColors.BackgroundDeep),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (channel.logo.isNullOrBlank()) {
-                    Text(
-                        text = channel.name.take(2).uppercase(),
-                        color = categoryAccent(channel.categories.firstOrNull().orEmpty()),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (isTv) 24.sp else 18.sp,
-                    )
-                } else {
-                    AsyncImage(
-                        model = channel.logo,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(if (isTv) 12.dp else 9.dp),
-                    )
-                }
-            }
+            ChannelLogo(channel, isTv)
             if (hasFailed) {
                 Surface(
                     color = LumenColors.Danger,
@@ -167,7 +151,18 @@ private fun ColumnScope.ChannelTileContent(
             if (channel.isVerified) {
                 VerifiedBadge(
                     compact = !isTv,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .testTag(TestTags.VERIFIED_BADGE),
+                )
+            } else if (channel.isGeo) {
+                GeoBadge(
+                    country = channel.country,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .testTag(TestTags.GEO_BADGE),
                 )
             }
         }
@@ -207,6 +202,72 @@ private fun ColumnScope.ChannelTileContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChannelLogo(channel: Channel, isTv: Boolean) {
+    val accent = avatarAccent(channel.name)
+    var logoFailed by remember(channel.logo) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .size(if (isTv) 82.dp else 60.dp)
+            .clip(CircleShape)
+            .background(accent.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initials(channel.name),
+            color = accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (isTv) 24.sp else 18.sp,
+        )
+        if (!channel.logo.isNullOrBlank() && !logoFailed) {
+            val context = LocalContext.current
+            val logoSize = if (isTv) 164 else 120
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(channel.logo)
+                    .size(logoSize)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(if (isTv) 12.dp else 9.dp),
+                onState = { state ->
+                    if (state is AsyncImagePainter.State.Error) logoFailed = true
+                },
+            )
+        }
+    }
+}
+
+private fun initials(name: String): String {
+    val words = name.split(Regex("\\s+")).filter { it.isNotBlank() }
+    return if (words.size >= 2) {
+        (words[0].first() + words[1].first().toString()).uppercase()
+    } else {
+        name.take(2).uppercase()
+    }
+}
+
+@Composable
+fun GeoBadge(country: String?, modifier: Modifier = Modifier) {
+    Surface(
+        color = LumenColors.Gold.copy(alpha = 0.94f),
+        contentColor = LumenColors.BackgroundDeep,
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(
+                if (country == "ID") R.string.geo_badge else R.string.geo_badge_limited,
+            ),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+        )
     }
 }
 

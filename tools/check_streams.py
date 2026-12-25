@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import json
 import os
 import re
@@ -35,7 +36,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_CATALOG = os.path.join(ROOT, "app", "src", "main", "assets", "channels.json")
+DEFAULT_CATALOG = os.path.join(ROOT, "app", "src", "main", "assets", "channels.json.gzip")
 DEFAULT_OUTPUT = os.path.join(ROOT, "build", "health.json")
 
 DEFAULT_USER_AGENT = "LumenTV-Health/1.1 (+https://github.com/rollinkxx/lumenTV)"
@@ -45,6 +46,38 @@ MIN_SEGMENT_BYTES = 1024
 MAX_SEGMENT_BYTES = 65536
 MAX_STREAMS_PER_CHANNEL = 3
 MAX_STREAM_FIELD_CHARS = 240
+
+# A failure on one of these hosts is reported as geo rather than dead when the
+# connection is refused or times out: the stream is likely alive but restricted
+# to Indonesian networks. HTTP 401/403/451 is geo on any host.
+INDONESIAN_HOST_SUFFIXES = (
+    ".id",
+    "dens.tv",
+    "cnbcindonesia.com",
+    "cnnindonesia.com",
+    "detik.com",
+    "kompas.tv",
+    "mncmedia.co.id",
+    "mnc.co.id",
+    "mnctv.com",
+    "rcti.com",
+    "rctiplus.id",
+    "sctv.co.id",
+    "indosiar.com",
+    "trans7.co.id",
+    "transtv.co.id",
+    "nusantaratv.com",
+    "garudatv.com",
+    "daaitv.co.id",
+    "daaiplus.com",
+    "netmedia.co.id",
+    "rtv.co.id",
+    "indihometv.com",
+    "mncnow.id",
+)
+INDONESIAN_HOST_IPS = ("202.150.172.",)
+GEO_HTTP_STATUSES = (401, 403, 451)
+DEAD_HTTP_STATUSES = (404, 410)
 
 RE_NETWORK_ERRORS = (
     TimeoutError,
@@ -58,11 +91,18 @@ RE_NETWORK_ERRORS = (
 class ProbeFailure(Exception):
     """A probe step failed. ``stage`` names the step for the report."""
 
-    def __init__(self, stage: str, message: str, http_status: int | None = None):
+    def __init__(
+        self,
+        stage: str,
+        message: str,
+        http_status: int | None = None,
+        url: str | None = None,
+    ):
         super().__init__(message)
         self.stage = stage
         self.message = message
         self.http_status = http_status
+        self.url = url
 
 
 def _now_iso() -> str:
@@ -118,9 +158,59 @@ def http_get(
         except RE_NETWORK_ERRORS as exc:
             if attempt >= retries:
                 reason = getattr(exc, "reason", exc)
-                raise ProbeFailure("transport", f"{type(reason).__name__}: {reason}") from exc
+                if _is_dns_error(reason):
+                    raise ProbeFailure(
+                        "dns",
+                        f"{type(reason).__name__}: {reason}",
+                        url=url,
+                    ) from exc
+                raise ProbeFailure(
+                    "transport",
+                    f"{type(reason).__name__}: {reason}",
+                    url=url,
+                ) from exc
             attempt += 1
             time.sleep(0.5)
+
+
+def _is_dns_error(reason: object) -> bool:
+    if isinstance(reason, socket.gaierror):
+        return True
+    text = str(reason).lower()
+    return any(
+        marker in text
+        for marker in (
+            "name or service not known",
+            "nodename nor servname",
+            "temporary failure in name resolution",
+            "no address associated with hostname",
+        )
+    )
+
+
+def is_indonesian_host(url: str | None) -> bool:
+    if not url:
+        return False
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if not host:
+        return False
+    if host.startswith(INDONESIAN_HOST_IPS):
+        return True
+    return any(host == suffix or host.endswith(suffix) for suffix in INDONESIAN_HOST_SUFFIXES)
+
+
+def classify_failure(failure: ProbeFailure, stream_url: str) -> str:
+    """Return ``geo`` or ``dead`` for a failed stream."""
+    status = failure.http_status
+    if status in GEO_HTTP_STATUSES:
+        return "geo"
+    if status in DEAD_HTTP_STATUSES:
+        return "dead"
+    if failure.stage == "dns":
+        return "dead"
+    if failure.stage == "transport" and is_indonesian_host(failure.url or stream_url):
+        return "geo"
+    return "dead"
 
 
 def _decode(body: bytes) -> str:
@@ -466,7 +556,7 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
         return {
             "id": channel.get("id"),
             "name": channel.get("name"),
-            "status": "fail",
+            "status": "dead",
             "streamIndex": None,
             "url": None,
             "stage": "no-stream",
@@ -475,51 +565,76 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
             "error": "channel tanpa stream",
             "checkedAt": checked_at,
             "streamsTried": 0,
+            "streams": [],
         }
 
-    last: ProbeFailure | None = None
-    tried = 0
+    results: list[dict[str, Any]] = []
     for index, stream in enumerate(streams[:max_streams]):
-        tried += 1
+        url = str(stream["url"])
         try:
             result = probe_stream(stream, timeout)
-            return {
-                "id": channel.get("id"),
-                "name": channel.get("name"),
-                "status": "ok",
-                "streamIndex": index,
-                "url": str(stream["url"]),
-                "stage": result["stage"],
-                "httpStatus": result["httpStatus"],
-                "latencyMs": result["latencyMs"],
-                "error": None,
-                "checkedAt": checked_at,
-                "streamsTried": tried,
-            }
+            results.append(
+                {
+                    "index": index,
+                    "url": url,
+                    "status": "ok",
+                    "stage": result["stage"],
+                    "httpStatus": result["httpStatus"],
+                    "latencyMs": result["latencyMs"],
+                    "error": None,
+                }
+            )
         except ProbeFailure as exc:
-            last = exc
+            results.append(
+                {
+                    "index": index,
+                    "url": url,
+                    "status": classify_failure(exc, url),
+                    "stage": exc.stage,
+                    "httpStatus": exc.http_status,
+                    "latencyMs": None,
+                    "error": _clip(exc.message),
+                }
+            )
         except Exception as exc:  # noqa: BLE001 - one bad stream must not abort a shard
-            last = ProbeFailure("internal", f"{type(exc).__name__}: {exc}")
+            results.append(
+                {
+                    "index": index,
+                    "url": url,
+                    "status": "dead",
+                    "stage": "internal",
+                    "httpStatus": None,
+                    "latencyMs": None,
+                    "error": _clip(f"{type(exc).__name__}: {exc}"),
+                }
+            )
 
-    failure = last or ProbeFailure("internal", "tidak ada stream yang dicoba")
+    ok = next((item for item in results if item["status"] == "ok"), None)
+    geo = next((item for item in results if item["status"] == "geo"), None)
+    chosen = ok or geo or results[0]
+    status = "ok" if ok else "geo" if geo else "dead"
     return {
         "id": channel.get("id"),
         "name": channel.get("name"),
-        "status": "fail",
-        "streamIndex": None,
-        "url": str(streams[0]["url"]),
-        "stage": failure.stage,
-        "httpStatus": failure.http_status,
-        "latencyMs": None,
-        "error": _clip(failure.message),
+        "status": status,
+        "streamIndex": chosen["index"] if status in ("ok", "geo") else None,
+        "url": chosen["url"],
+        "stage": chosen["stage"],
+        "httpStatus": chosen["httpStatus"],
+        "latencyMs": chosen["latencyMs"] if status == "ok" else None,
+        "error": chosen["error"],
         "checkedAt": checked_at,
-        "streamsTried": tried,
+        "streamsTried": len(results),
+        "streams": results,
     }
 
 
 def load_catalog(path: str) -> list[dict[str, Any]]:
-    with open(path, encoding="utf-8") as handle:
-        payload = json.load(handle)
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if path.endswith((".gz", ".gzip")):
+        raw = gzip.decompress(raw)
+    payload = json.loads(raw.decode("utf-8"))
     channels = payload.get("channels") if isinstance(payload, dict) else None
     if not isinstance(channels, list):
         raise SystemExit(f"{path} tidak berisi daftar channels")
@@ -583,14 +698,19 @@ def main() -> int:
                 if not args.quiet and done % 100 == 0:
                     elapsed = time.monotonic() - started
                     ok = sum(1 for item in results if item["status"] == "ok")
+                    geo = sum(1 for item in results if item["status"] == "geo")
+                    dead = sum(1 for item in results if item["status"] == "dead")
                     print(
-                        f"  {done}/{len(channels)} ok={ok} elapsed={elapsed:.0f}s",
+                        f"  {done}/{len(channels)} ok={ok} geo={geo} dead={dead} "
+                        f"elapsed={elapsed:.0f}s",
                         file=sys.stderr,
                     )
 
     results.sort(key=lambda item: str(item["id"]))
     duration = time.monotonic() - started
     ok_count = sum(1 for item in results if item["status"] == "ok")
+    geo_count = sum(1 for item in results if item["status"] == "geo")
+    dead_count = sum(1 for item in results if item["status"] == "dead")
     by_stage: dict[str, int] = {}
     for item in results:
         if item["status"] != "ok":
@@ -611,7 +731,9 @@ def main() -> int:
         "summary": {
             "total": len(results),
             "ok": ok_count,
-            "fail": len(results) - ok_count,
+            "geo": geo_count,
+            "dead": dead_count,
+            "fail": geo_count + dead_count,
             "durationSec": round(duration, 1),
             "failByStage": dict(sorted(by_stage.items())),
         },
@@ -626,7 +748,7 @@ def main() -> int:
 
     if not args.quiet:
         print(
-            f"checked={len(results)} ok={ok_count} fail={len(results) - ok_count} "
+            f"checked={len(results)} ok={ok_count} geo={geo_count} dead={dead_count} "
             f"duration={duration:.0f}s -> {args.output}",
             file=sys.stderr,
         )

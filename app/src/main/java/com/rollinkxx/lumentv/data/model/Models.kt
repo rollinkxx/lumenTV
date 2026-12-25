@@ -4,8 +4,13 @@ import kotlinx.serialization.Serializable
 
 object Health {
     const val OK = "ok"
+    const val GEO = "geo"
+    const val DEAD = "dead"
     const val FAIL = "fail"
     const val UNKNOWN = "unknown"
+
+    fun isVisible(value: String?): Boolean = value == OK || value == GEO
+    fun isDead(value: String?): Boolean = value == DEAD || value == FAIL
 }
 
 @Serializable
@@ -21,6 +26,9 @@ data class StreamSource(
     val verifiedAt: String? = null,
 ) {
     val isVerified: Boolean get() = health == Health.OK
+    val isGeo: Boolean get() = health == Health.GEO
+    val isDead: Boolean get() = Health.isDead(health)
+    val isVisible: Boolean get() = Health.isVisible(health)
 }
 
 @Serializable
@@ -43,6 +51,9 @@ data class Channel(
     val primaryStream: StreamSource? get() = streams.firstOrNull()
 
     val isVerified: Boolean get() = health == Health.OK
+    val isGeo: Boolean get() = health == Health.GEO
+    val isDead: Boolean get() = Health.isDead(health)
+    val isVisible: Boolean get() = Health.isVisible(health)
 }
 
 @Serializable
@@ -64,6 +75,10 @@ data class CatalogStats(
     val channelCount: Int = 0,
     val streamCount: Int = 0,
     val verifiedChannels: Int = 0,
+    val geoChannels: Int = 0,
+    val deadChannels: Int = 0,
+    val unknownChannels: Int = 0,
+    val visibleChannels: Int = 0,
     val categories: List<CategoryInfo> = emptyList(),
     val countries: List<CountryInfo> = emptyList(),
 )

@@ -2,9 +2,12 @@ package com.rollinkxx.lumentv
 
 import android.app.Activity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,10 +30,29 @@ class AppFlowTest {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(TestTags.HOME_GRID)
+            .performScrollToNode(hasTestTag(TestTags.HOME_INDONESIA))
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(TestTags.HOME_INDONESIA).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithText("RCTI").fetchSemanticsNodes().isNotEmpty()
+        }
+        val badgeCount = composeRule.onAllNodesWithTag(
+            TestTags.GEO_BADGE,
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().size +
+            composeRule.onAllNodesWithTag(
+                TestTags.VERIFIED_BADGE,
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().size
+        assertTrue("section Indonesia tanpa badge status", badgeCount > 0)
+        captureScreenshot("01-home")
+        composeRule.onNodeWithTag(TestTags.HOME_GRID)
+            .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
         }
-        captureScreenshot("01-home")
 
         // Semantics click works on TV remotes as well as touch screens.
         composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]
@@ -54,8 +76,26 @@ class AppFlowTest {
     }
 
     @Test
+    fun indonesiaFilterShowsPriorityChannels() {
+        composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(TestTags.FILTER_INDONESIA)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithText("RCTI").fetchSemanticsNodes().isNotEmpty()
+        }
+        captureScreenshot("00-home-indonesia-filter")
+    }
+
+    @Test
     fun channelTileOpensThePlayer() {
         composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.onAllNodesWithTag(TestTags.HOME_GRID).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(TestTags.HOME_GRID)
+            .performScrollToNode(hasTestTag(TestTags.CATEGORY_TILE))
+        composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onAllNodesWithTag(TestTags.CATEGORY_TILE)[0]

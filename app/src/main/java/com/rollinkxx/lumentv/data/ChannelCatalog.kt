@@ -45,9 +45,13 @@ class ChannelCatalog(
 
     fun channelsInOrder(ids: List<String>): List<Channel> = ids.mapNotNull { byId[it] }
 
-    val verifiedChannels: List<Channel> by lazy { ChannelFilters.apply(channels, verifiedOnly = true) }
+    val verifiedChannels: List<Channel> by lazy { channels.filter { it.isVerified } }
+    val visibleChannels: List<Channel> by lazy { channels.filter { it.isVisible } }
+    val geoChannels: List<Channel> by lazy { channels.filter { it.isGeo } }
 
     fun verifiedCount(candidates: List<Channel>): Int = candidates.count { it.isVerified }
+    fun visibleCount(candidates: List<Channel>): Int = candidates.count { it.isVisible }
+    fun geoCount(candidates: List<Channel>): Int = candidates.count { it.isGeo }
 
     fun search(query: String, limit: Int = SEARCH_LIMIT): List<Channel> {
         val needle = query.trim().lowercase()
@@ -72,8 +76,19 @@ class ChannelCatalog(
     }
 }
 
-/** Filters shared by every channel list so the verified toggle behaves the same way. */
+enum class ChannelFilter { VERIFIED, ALL, INDONESIA }
+
+/**
+ * Filters shared by every channel list. Verified keeps reachable streams:
+ * probes that only fail because of an Indonesian geo block (geo) stay visible
+ * with a different badge.
+ */
 object ChannelFilters {
-    fun apply(channels: List<Channel>, verifiedOnly: Boolean): List<Channel> =
-        if (verifiedOnly) channels.filter { it.isVerified } else channels
+    const val INDONESIA = "ID"
+
+    fun apply(channels: List<Channel>, filter: ChannelFilter): List<Channel> = when (filter) {
+        ChannelFilter.ALL -> channels
+        ChannelFilter.VERIFIED -> channels.filter { it.isVisible }
+        ChannelFilter.INDONESIA -> channels.filter { it.country == INDONESIA && it.isVisible }
+    }
 }

@@ -17,9 +17,10 @@ class ChannelHealthTest {
     @Test
     fun parsesHealthFieldsFromCatalogJson() {
         val raw = """
-            {"version":1,"generatedAt":"2026-12-24","stats":{"channelCount":2,"streamCount":3,
-            "verifiedChannels":1,"categories":[{"id":"news","name":"Berita","count":1}],
-            "countries":[{"code":"ID","name":"Indonesia","count":2}]},
+            {"version":1,"generatedAt":"2026-12-24","stats":{"channelCount":3,"streamCount":5,
+            "verifiedChannels":1,"geoChannels":1,"deadChannels":1,"visibleChannels":2,
+            "categories":[{"id":"news","name":"Berita","count":1}],
+            "countries":[{"code":"ID","name":"Indonesia","count":3}]},
             "channels":[
               {"id":"a","name":"Alpha","country":"ID","categories":["news"],
                "health":"ok","latencyMs":420,"verifiedAt":"2026-12-24T15:30:00Z",
@@ -27,8 +28,11 @@ class ChannelHealthTest {
                  {"url":"https://example.com/a.m3u8","quality":"720p","health":"ok","latencyMs":420,
                   "verifiedAt":"2026-12-24T15:30:00Z","source":"free-tv"},
                  {"url":"https://example.com/b.m3u8","health":"unknown","source":"guovin"}]},
-              {"id":"b","name":"Beta","categories":["news"],
-               "streams":[{"url":"https://example.com/c.m3u8","health":"fail"}]}]}
+              {"id":"b","name":"Beta","categories":["news"],"health":"geo",
+               "streams":[{"url":"https://example.com/c.m3u8","health":"geo"},
+                 {"url":"https://example.com/d.m3u8","health":"dead"}]},
+              {"id":"c","name":"Charlie","categories":["news"],"health":"dead",
+               "streams":[{"url":"https://example.com/e.m3u8","health":"dead"}]}]}
         """.trimIndent()
 
         val file = json.decodeFromString(CatalogFile.serializer(), raw)
@@ -43,9 +47,14 @@ class ChannelHealthTest {
 
         val beta = file.channels.first { it.id == "b" }
         assertFalse(beta.isVerified)
-        assertEquals("fail", beta.streams[0].health)
+        assertTrue(beta.isGeo)
+        assertEquals("geo", beta.streams[0].health)
+        assertTrue(beta.streams[1].isDead)
         assertNull(beta.streams[0].latencyMs)
         assertEquals(1, file.stats.verifiedChannels)
+        assertEquals(1, file.stats.geoChannels)
+        assertEquals(1, file.stats.deadChannels)
+        assertEquals(2, file.stats.visibleChannels)
     }
 
     @Test
@@ -54,6 +63,8 @@ class ChannelHealthTest {
         assertFalse(channel.isVerified)
         assertNull(channel.streams[0].health)
         assertFalse(channel.streams[0].isVerified)
+        assertFalse(channel.isVisible)
+        assertFalse(channel.isGeo)
     }
 
     @Test
