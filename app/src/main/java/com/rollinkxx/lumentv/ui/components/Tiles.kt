@@ -37,10 +37,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -217,6 +220,8 @@ fun ChannelLogo(
     textSize: TextUnit,
     modifier: Modifier = Modifier,
     width: Dp = container,
+    containerColor: Color? = null,
+    shape: Shape = LumenShapes.Medium,
 ) {
     val accent = avatarAccent(channel.name)
     var logoFailed by remember(channel.logo) { mutableStateOf(false) }
@@ -224,8 +229,8 @@ fun ChannelLogo(
         modifier = modifier
             .width(width)
             .height(container)
-            .clip(LumenShapes.Medium)
-            .background(accent.copy(alpha = 0.16f)),
+            .clip(shape)
+            .background(containerColor ?: accent.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -508,7 +513,8 @@ fun LumenChip(
                 val scale = if (focused && isTv) 1.06f else 1f
                 scaleX = scale
                 scaleY = scale
-            },
+            }
+            .semantics { this.selected = selected },
         shape = LumenShapes.Pill,
         color = if (selected) accent else LumenColors.PanelRaised,
         contentColor = if (selected) LumenColors.BackgroundDeep else LumenColors.TextLight,

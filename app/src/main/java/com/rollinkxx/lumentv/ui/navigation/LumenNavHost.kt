@@ -27,6 +27,7 @@ import com.rollinkxx.lumentv.core.AppInfo
 import com.rollinkxx.lumentv.core.AppVersion
 import com.rollinkxx.lumentv.core.ViewModelFactory
 import com.rollinkxx.lumentv.data.model.CategoryInfo
+import com.rollinkxx.lumentv.data.model.CountryInfo
 import com.rollinkxx.lumentv.ui.browse.BrowseActions
 import com.rollinkxx.lumentv.ui.dialogs.AppDialog
 import com.rollinkxx.lumentv.ui.dialogs.AppDialogHost
@@ -98,13 +99,19 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
     val openChannel: (com.rollinkxx.lumentv.data.model.Channel) -> Unit = { channel ->
         context.startActivity(PlayerActivity.intent(context, channel))
     }
+    val openChannelVariant: (com.rollinkxx.lumentv.data.model.Channel, Int) -> Unit =
+        { channel, streamIndex ->
+            context.startActivity(PlayerActivity.intent(context, channel, streamIndex))
+        }
 
     var dialog by remember { mutableStateOf<AppDialog?>(null) }
     var categories by remember { mutableStateOf<List<CategoryInfo>>(emptyList()) }
+    var countries by remember { mutableStateOf<List<CountryInfo>>(emptyList()) }
     var stats by remember { mutableStateOf(Triple(0, 0, 0)) }
     LaunchedEffect(Unit) {
         runCatching { container.channelRepository.catalog() }.getOrNull()?.let { catalog ->
             categories = catalog.categories
+            countries = catalog.countries
             stats = Triple(
                 catalog.channels.size,
                 catalog.verifiedChannels.size,
@@ -115,10 +122,13 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
+    val selectedCategoryId = backStackEntry?.arguments?.getString(Routes.ARG_CATEGORY)
+    val selectedCountryCode = backStackEntry?.arguments?.getString(Routes.ARG_COUNTRY)
     BackHandler(enabled = route == Routes.HOME) {
         dialog = AppDialog.Exit
     }
 
+    val openCountryPicker = { dialog = AppDialog.Countries }
     val actions = BrowseActions(
         onSearch = { navController.navigate(Routes.SEARCH) },
         onCategories = { dialog = AppDialog.Categories },
@@ -144,9 +154,11 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenChannel = openChannel,
                 onOpenCategoryPicker = actions.onCategories,
+                onOpenCountryPicker = openCountryPicker,
                 onOpenSettings = actions.onSettings,
                 onOpenAbout = actions.onInfo,
                 onRequestExit = actions.onExit,
+                onOpenChannelVariant = openChannelVariant,
             )
         }
         composable(
@@ -165,6 +177,8 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
                 actions = actions,
+                onOpenCountryPicker = openCountryPicker,
+                onOpenChannelVariant = openChannelVariant,
             )
         }
         composable(
@@ -183,6 +197,8 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
                 actions = actions,
+                onOpenCountryPicker = openCountryPicker,
+                onOpenChannelVariant = openChannelVariant,
             )
         }
         composable(Routes.ALL) {
@@ -197,6 +213,8 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
                 actions = actions,
+                onOpenCountryPicker = openCountryPicker,
+                onOpenChannelVariant = openChannelVariant,
             )
         }
         composable(Routes.FAVORITES) {
@@ -211,6 +229,8 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
                 actions = actions,
+                onOpenCountryPicker = openCountryPicker,
+                onOpenChannelVariant = openChannelVariant,
             )
         }
         composable(Routes.HISTORY) {
@@ -225,6 +245,8 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
                 onBack = { navController.popBackStack() },
                 onOpenChannel = openChannel,
                 actions = actions,
+                onOpenCountryPicker = openCountryPicker,
+                onOpenChannelVariant = openChannelVariant,
             )
         }
         composable(Routes.SEARCH) {
@@ -243,6 +265,7 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
     AppDialogHost(
         dialog = dialog,
         categories = categories,
+        countries = countries,
         channelCount = stats.first,
         verifiedCount = stats.second,
         geoCount = stats.third,
@@ -250,8 +273,17 @@ fun LumenNavHost(isTv: Boolean, version: AppVersion = AppVersion("", 0L)) {
         versionCode = version.code,
         onDismiss = { dialog = null },
         onOpenCategory = { id -> navController.navigate(Routes.category(id)) },
+        onOpenCountry = { code ->
+            if (code.isBlank()) {
+                navController.navigateSingleTop(Routes.ALL)
+            } else {
+                navController.navigate(Routes.country(code))
+            }
+        },
         onConfirmExit = { context.findActivity()?.finish() },
         onClearHistory = { container.library.clearHistory() },
+        selectedCategoryId = selectedCategoryId,
+        selectedCountryCode = selectedCountryCode,
     )
 }
 

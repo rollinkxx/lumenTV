@@ -44,6 +44,7 @@ class PlayerActivity : ComponentActivity() {
                 directUrl = intent.getStringExtra(EXTRA_STREAM_URL),
                 directUrls = intent.getStringArrayListExtra(EXTRA_STREAM_URLS).orEmpty(),
                 directTitle = intent.getStringExtra(EXTRA_TITLE),
+                preferredStreamIndex = intent.getIntExtra(EXTRA_STREAM_INDEX, 0),
             )
         }
     }
@@ -245,14 +246,16 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_CHANNEL_ID = "extra_channel_id"
         const val EXTRA_STREAM_URL = "extra_stream_url"
         const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_STREAM_INDEX = "extra_stream_index"
         private val PIP_ASPECT_RATIO = Rational(16, 9)
         private const val PIP_ENTER_DELAY_MS = 150L
         private const val AUTO_ENTER_CHECK_MS = 1_200L
         private const val STOP_GRACE_MS = 600L
 
-        fun intent(context: Context, channel: Channel): Intent =
+        fun intent(context: Context, channel: Channel, streamIndex: Int = 0): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_CHANNEL_ID, channel.id)
                 .putExtra(EXTRA_TITLE, channel.name)
+                .putExtra(EXTRA_STREAM_INDEX, streamIndex)
     }
 }

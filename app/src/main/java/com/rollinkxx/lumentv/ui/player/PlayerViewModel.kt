@@ -65,6 +65,7 @@ class PlayerViewModel(
     private val directUrl: String?,
     private val directUrls: List<String> = emptyList(),
     private val directTitle: String?,
+    private val preferredStreamIndex: Int? = null,
 ) : ViewModel() {
 
     private var activeChannelId: String? = channelId
@@ -373,7 +374,13 @@ class PlayerViewModel(
             val deviceVerified = channel?.id?.let { id ->
                 runCatching { container.playbackMemory.isDeviceVerified(id) }.getOrDefault(false)
             } ?: false
-            val streams = if (remembered != null) {
+            // A variant picked in the drawer wins over the remembered stream.
+            val preferred = preferredStreamIndex
+                ?.takeIf { it in baseStreams.indices && it > 0 }
+                ?.let { index ->
+                    listOf(baseStreams[index]) + baseStreams.filterIndexed { i, _ -> i != index }
+                }
+            val streams = preferred ?: if (remembered != null) {
                 val index = baseStreams.indexOfFirst { it.url == remembered }
                 if (index > 0) {
                     listOf(baseStreams[index]) + baseStreams.filterIndexed { i, _ -> i != index }
