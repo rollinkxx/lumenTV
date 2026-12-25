@@ -549,7 +549,40 @@ def probe_stream(stream: dict[str, Any], timeout: float) -> dict[str, Any]:
     return result
 
 
-def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> dict[str, Any]:
+def _retryable_failure(failure: ProbeFailure) -> bool:
+    """A definite HTTP answer (geo or gone) is never retried."""
+    status = failure.http_status
+    return status not in GEO_HTTP_STATUSES and status not in DEAD_HTTP_STATUSES
+
+
+def probe_stream_with_attempts(
+    stream: dict[str, Any],
+    timeout: float,
+    attempts: int,
+) -> dict[str, Any]:
+    """Probe one stream, retrying transport and server errors up to ``attempts``."""
+    attempts = max(1, int(attempts))
+    last: ProbeFailure | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            result = probe_stream(stream, timeout)
+            result["attempts"] = attempt
+            return result
+        except ProbeFailure as exc:
+            last = exc
+            exc.attempts = attempt
+            if not _retryable_failure(exc) or attempt >= attempts:
+                raise
+            time.sleep(min(2.0, 0.4 * attempt))
+    raise last or ProbeFailure("transport", "probe gagal tanpa alasan")
+
+
+def probe_channel(
+    channel: dict[str, Any],
+    timeout: float,
+    max_streams: int,
+    attempts: int = 1,
+) -> dict[str, Any]:
     checked_at = _now_iso()
     streams = [stream for stream in channel.get("streams") or [] if stream.get("url")]
     if not streams:
@@ -571,8 +604,9 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
     results: list[dict[str, Any]] = []
     for index, stream in enumerate(streams[:max_streams]):
         url = str(stream["url"])
+        stream_checked_at = _now_iso()
         try:
-            result = probe_stream(stream, timeout)
+            result = probe_stream_with_attempts(stream, timeout, attempts)
             results.append(
                 {
                     "index": index,
@@ -581,6 +615,8 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
                     "stage": result["stage"],
                     "httpStatus": result["httpStatus"],
                     "latencyMs": result["latencyMs"],
+                    "attempts": result["attempts"],
+                    "verifiedAt": stream_checked_at,
                     "error": None,
                 }
             )
@@ -593,6 +629,8 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
                     "stage": exc.stage,
                     "httpStatus": exc.http_status,
                     "latencyMs": None,
+                    "attempts": getattr(exc, "attempts", 1),
+                    "verifiedAt": None,
                     "error": _clip(exc.message),
                 }
             )
@@ -605,6 +643,8 @@ def probe_channel(channel: dict[str, Any], timeout: float, max_streams: int) -> 
                     "stage": "internal",
                     "httpStatus": None,
                     "latencyMs": None,
+                    "attempts": 1,
+                    "verifiedAt": None,
                     "error": _clip(f"{type(exc).__name__}: {exc}"),
                 }
             )
@@ -661,6 +701,12 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=48, help="Concurrent probes, 32-64.")
     parser.add_argument("--timeout", type=float, default=9.0, help="Per-request timeout in seconds.")
     parser.add_argument("--max-streams", type=int, default=MAX_STREAMS_PER_CHANNEL)
+    parser.add_argument(
+        "--attempts",
+        type=int,
+        default=3,
+        help="Tries per stream; definite HTTP geo/gone answers are never retried.",
+    )
     parser.add_argument("--shard", default=None, help="Shard i/n (1-based), for example 2/4.")
     parser.add_argument("--limit", type=int, default=None, help="Only probe the first N channels.")
     parser.add_argument("--quiet", action="store_true")
@@ -688,7 +734,7 @@ def main() -> int:
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=threads) as pool:
         futures = {
-            pool.submit(probe_channel, channel, args.timeout, args.max_streams): channel
+            pool.submit(probe_channel, channel, args.timeout, args.max_streams, args.attempts): channel
             for channel in channels
         }
         for future in concurrent.futures.as_completed(futures):
@@ -722,6 +768,7 @@ def main() -> int:
             "threads": threads,
             "timeoutSec": args.timeout,
             "maxStreams": args.max_streams,
+            "attemptsPerStream": max(1, args.attempts),
             "playlistLimitBytes": PLAYLIST_LIMIT,
             "segmentRange": SEGMENT_RANGE,
             "minSegmentBytes": MIN_SEGMENT_BYTES,
