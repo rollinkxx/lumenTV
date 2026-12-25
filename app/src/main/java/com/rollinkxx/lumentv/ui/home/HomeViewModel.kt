@@ -34,6 +34,9 @@ data class HomeUiState(
     val featured: List<Channel> = emptyList(),
     val featuredCount: Int = 0,
     val indonesia: List<Channel> = emptyList(),
+    val pool: List<Channel> = emptyList(),
+    val favorites: Set<String> = emptySet(),
+    val failed: Set<String> = emptySet(),
 )
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
@@ -50,12 +53,19 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         load()
         viewModelScope.launch {
             container.library.favorites.collect { favorites ->
-                _state.update { it.copy(favoritesCount = favorites.size) }
+                _state.update {
+                    it.copy(favoritesCount = favorites.size, favorites = favorites)
+                }
             }
         }
         viewModelScope.launch {
             container.library.history.collect { history ->
                 _state.update { it.copy(historyCount = history.size) }
+            }
+        }
+        viewModelScope.launch {
+            container.library.failed.collect { failed ->
+                _state.update { it.copy(failed = failed) }
             }
         }
         viewModelScope.launch {
@@ -112,7 +122,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         lastFeaturedDeviceVerified = deviceVerified
         val startedAtNanos = System.nanoTime()
         viewModelScope.launch {
-            val (featured, count, indonesia) = withContext(Dispatchers.Default) {
+            val bundle = withContext(Dispatchers.Default) {
                 val pool = ChannelFilters.apply(loaded.channels, filter, deviceVerified)
                 val ordered = pool.sortedWith(featuredOrder(deviceVerified))
                 val local = if (filter == ChannelFilter.INDONESIA) {
@@ -120,23 +130,43 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 } else {
                     ChannelFilters.apply(loaded.inCountry(INDONESIA), filter, deviceVerified)
                 }
-                Triple(
-                    ordered.take(FEATURED_LIMIT),
-                    pool.size,
-                    local.sortedWith(localOrder(deviceVerified)).take(INDONESIA_LIMIT),
+                FeaturedBundle(
+                    featured = ordered.take(FEATURED_LIMIT),
+                    count = pool.size,
+                    indonesia = local.sortedWith(localOrder(deviceVerified)).take(INDONESIA_LIMIT),
+                    pool = ordered,
                 )
             }
             _state.update {
-                it.copy(featured = featured, featuredCount = count, indonesia = indonesia)
+                it.copy(
+                    featured = bundle.featured,
+                    featuredCount = bundle.count,
+                    indonesia = bundle.indonesia,
+                    pool = bundle.pool,
+                    isLoading = false,
+                    hasError = false,
+                )
             }
             Log.i(
                 TAG,
-                "home filter=$filter featured=${featured.size} indonesia=${indonesia.size} " +
+                "home filter=$filter featured=${bundle.featured.size} " +
+                    "indonesia=${bundle.indonesia.size} pool=${bundle.pool.size} " +
                     "computeMs=${(System.nanoTime() - startedAtNanos) / 1_000_000} " +
                     "sinceLoadMs=${(System.nanoTime() - loadStartedAtNanos) / 1_000_000}",
             )
         }
     }
+
+    fun toggleFavorite(channelId: String) {
+        container.library.toggleFavorite(channelId)
+    }
+
+    private data class FeaturedBundle(
+        val featured: List<Channel>,
+        val count: Int,
+        val indonesia: List<Channel>,
+        val pool: List<Channel>,
+    )
 
     private fun prioritizeCountries(countries: List<CountryInfo>): List<CountryInfo> =
         countries.sortedWith(

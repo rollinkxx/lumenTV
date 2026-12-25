@@ -28,7 +28,7 @@ import com.rollinkxx.lumentv.ui.theme.LumenColors
 fun LoadingState(isTv: Boolean, modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = LumenColors.Gold)
+            CircularProgressIndicator(color = LumenColors.Accent)
             Spacer(Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.loading),
@@ -50,7 +50,7 @@ fun ErrorState(isTv: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier
             Icon(
                 imageVector = Icons.Filled.Warning,
                 contentDescription = null,
-                tint = LumenColors.Danger,
+                tint = LumenColors.SoftRed,
                 modifier = Modifier.size(32.dp),
             )
             Text(

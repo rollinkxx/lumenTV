@@ -20,7 +20,7 @@ Peta direktori:
 | `tools/test_fetch_channels.py` | unit test Python untuk parsing M3U, dedupe, dan penerapan health |
 | `.github/workflows/stream-health.yml` | probe 4 shard mingguan/manual, artifact health |
 | `app/src/main/java/com/rollinkxx/lumentv/data` | pembacaan katalog, indeks kategori/negara, favorit dan riwayat |
-| `app/src/main/java/com/rollinkxx/lumentv/ui` | layar Compose: home, list, search, player, komponen |
+| `app/src/main/java/com/rollinkxx/lumentv/ui` | layar Compose: home, list, search, player, browse (drawer/panel), splash, dialogs, komponen |
 | `app/src/test` | unit test JVM, termasuk validasi aset katalog asli dan penanda verifikasi lokal |
 | `app/src/androidTest` | instrumented test HLS lokal + `RealStreamPlaybackTest` dengan internet nyata |
 | `tools/fetch_channels.py` | regenerate katalog, deterministik |
@@ -55,6 +55,48 @@ Aturan tetap dari pemilik repo:
   dan hanya muncul sebagai file sementara di runner.
 
 ## Fakta yang sudah diverifikasi
+
+- v2.0.0 memakai versionCode 7 dan versionName 2.0.0. APK release unsigned lokal
+  4.145.968 byte, satu `classes.dex` 4.177.424 byte (terkompresi 1.981 byte di zip karena
+  R8), dan aset `channels.json.gzip` 1.191.071 byte; total isi zip 6.204.202 byte, masih di
+  bawah batas 8 MB.
+- Tata letak 2.0.0: `ui/browse/BrowsePanel.kt` adalah satu-satunya permukaan daftar channel.
+  Di TV dipakai sebagai drawer kanan 330 dp dengan rel ikon 52 dp (header logo, tombol
+  kategori/cari/favorit/pengaturan/daya 34 dp, jam digital); di HP panel yang sama menjadi
+  layar penuh tanpa rel. `HomeScreen` di TV menampilkan hero + grid kiri dan drawer terbuka
+  secara bawaan (bisa ditutup lewat tombol di hero), di HP hero + panel penuh.
+  `ChannelListScreen` memakai panel yang sama (TV: panel 330 dp di kanan, HP: layar penuh).
+- Tag uji yang dipakai bersama tetap satu per layar: pil `FILTER_*` hanya ada di panel
+  (TV beranda: panel drawer; HP: panel penuh; layar daftar: panel), sehingga
+  `onNodeWithTag(FILTER_INDONESIA)` tidak pernah menemukan dua node. `CHANNEL_GRID` dan
+  `CHANNEL_TILE` dipasang pada LazyColumn dan ChannelRow di panel, baik TV maupun HP.
+  `HOME_GRID` adalah LazyColumn kiri di TV dan LazyColumn panel di HP; `HOME_INDONESIA`
+  adalah LazyRow kartu channel di dalamnya.
+- Tag baru: `HOME_DRAWER`, `DRAWER_CLOSE`, `SPLASH`, `PLAYER_TOP_BAR`, `PLAYER_BOTTOM_BAR`,
+  `PLAYER_BADGE`, `PLAYER_LOCK`, `PLAYER_UNLOCK`, `PLAYER_PLAYLIST`, `PLAYER_NEXT_CHANNEL`,
+  `CHANNEL_ROW`.
+- Splash aktif di `LumenRoot` (bukan di MainActivity): katalog dibaca selama splash dengan
+  durasi minimal 1.200 ms, status koneksi dari `ConnectivityManager`, versi dari
+  PackageManager (`AppInfo`). MainActivity hanya memanggil `LumenTheme { LumenRoot(isTv) }`.
+- Pemutar 2.0.0: root Compose wajib transparan (tanpa `background(Color.Black)`) karena
+  `PlayerView` berada di belakang `ComposeView`; latar hitam datang dari shutter PlayerView
+  dan window activity. Bar atas 60 dp (kembali, judul 16 sp satu baris, volume, kualitas,
+  PiP, kunci; tombol 40 dp jarak 8 dp), bar bawah 60 dp (rasio, sebelumnya, putar/jeda 48 dp,
+  berikutnya, layar penuh, daftar putar; ikon 44 dp), badge tetap kanan atas dengan pil
+  rasio/audio/kualitas + logo 28 dp + nama channel, indikator gestur kaca 6x64 dp cyan, dan
+  panel error kaca dengan Muat Ulang/Saluran Berikutnya. Fokus awal TV di tombol kembali
+  supaya keyevent 23 bisa menampilkan kontrol lagi setelah auto-hide.
+- Tombol daftar putar pemutar membuka `BrowsePanel` berisi `PlayerUiState.playlist`
+  (channel Terverifikasi/geo + penanda lokal, dihitung sekali per channel dari katalog yang
+  sudah di-cache). Channel sebelumnya/berikutnya dan pemilihan dari drawer memakai
+  `openChannel()` pada PlayerViewModel yang sama, jadi activity tidak dibuat ulang.
+- Dialog berada di `ui/dialogs/AppDialogs.kt` dan dirender sekali di `LumenNavHost`:
+  kategori, tentang, pengaturan (termasuk periksa pembaruan lewat
+  `https://api.github.com/repos/rollinkxx/lumenTV/releases/latest`), konfirmasi keluar, dan
+  pembaruan tersedia. Tombol Back di route `home` membuka konfirmasi keluar; route lain
+  memakai popBackStack biasa.
+- Lint menolak `java.time` (`DateTimeFormatter`, `LocalTime`) karena minSdk 24; jam digital
+  memakai `SimpleDateFormat` + `Date`.
 
 - Sandbox pengembangan tidak punya JDK/Android SDK, tetapi bisa dipasang untuk debugging:
   `sudo apt-get install -y openjdk-21-jdk-headless unzip curl`, lalu command line tools

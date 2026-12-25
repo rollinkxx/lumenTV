@@ -16,6 +16,8 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.PlayerView
 import com.rollinkxx.lumentv.AppContainer
+import com.rollinkxx.lumentv.data.ChannelFilter
+import com.rollinkxx.lumentv.data.ChannelFilters
 import com.rollinkxx.lumentv.data.DeviceVerificationRecorder
 import com.rollinkxx.lumentv.data.StreamPlaylist
 import com.rollinkxx.lumentv.data.model.Channel
@@ -46,16 +48,26 @@ data class PlayerUiState(
     val isDeviceVerified: Boolean = false,
     val isTryingNextStream: Boolean = false,
     val failure: PlayerFailure? = null,
+    val playlist: List<Channel> = emptyList(),
+    val favorites: Set<String> = emptySet(),
+    val aspectLabel: String = "16:9",
+    val audioLabel: String = "Audio",
+    val hasPrevious: Boolean = false,
+    val hasNext: Boolean = false,
+    val deviceVerifiedChannels: Set<String> = emptySet(),
+    val failedChannels: Set<String> = emptySet(),
 )
 
 @OptIn(UnstableApi::class)
 class PlayerViewModel(
     private val container: AppContainer,
-    private val channelId: String?,
+    channelId: String?,
     private val directUrl: String?,
     private val directUrls: List<String> = emptyList(),
     private val directTitle: String?,
 ) : ViewModel() {
+
+    private var activeChannelId: String? = channelId
 
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -80,15 +92,28 @@ class PlayerViewModel(
         viewModelScope.launch {
             container.library.favorites.collect { favorites ->
                 val channelId = _state.value.channel?.id
-                _state.update { it.copy(isFavorite = channelId != null && channelId in favorites) }
+                _state.update {
+                    it.copy(
+                        isFavorite = channelId != null && channelId in favorites,
+                        favorites = favorites,
+                    )
+                }
             }
         }
         viewModelScope.launch {
             container.playbackMemory.deviceVerifications().collect { verifications ->
                 val channelId = _state.value.channel?.id
                 _state.update {
-                    it.copy(isDeviceVerified = channelId != null && verifications.contains(channelId))
+                    it.copy(
+                        isDeviceVerified = channelId != null && verifications.contains(channelId),
+                        deviceVerifiedChannels = verifications.channelIds,
+                    )
                 }
+            }
+        }
+        viewModelScope.launch {
+            container.library.failed.collect { failed ->
+                _state.update { it.copy(failedChannels = failed) }
             }
         }
     }
@@ -142,7 +167,88 @@ class PlayerViewModel(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
         }
+
+        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                _state.update { it.copy(aspectLabel = ratioLabel(videoSize.width, videoSize.height)) }
+            }
+        }
+
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            val audioTracks = tracks.groups
+                .filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+                .sumOf { it.length }
+            val label = when {
+                audioTracks <= 1 -> "Audio"
+                else -> "Audio $audioTracks"
+            }
+            _state.update { it.copy(audioLabel = label) }
+        }
     }
+
+    /** Switches the activity to another channel from the drawer or the bars. */
+    fun openChannel(channel: Channel) {
+        verificationRecorder.cancel()
+        activeChannelId = channel.id
+        _state.update {
+            it.copy(
+                channel = channel,
+                title = channel.name,
+                streams = emptyList(),
+                currentStreamIndex = 0,
+                failure = null,
+                isTryingNextStream = false,
+                isBuffering = true,
+                isReady = false,
+            )
+        }
+        resolveAndStart()
+    }
+
+    fun playNextChannel() {
+        val neighbour = neighbourChannel(offset = 1) ?: return
+        openChannel(neighbour)
+    }
+
+    fun playPreviousChannel() {
+        val neighbour = neighbourChannel(offset = -1) ?: return
+        openChannel(neighbour)
+    }
+
+    /** Cycles the video scaling mode: fit, fill, zoom. */
+    fun cycleResizeMode() {
+        val view = playerView ?: return
+        view.resizeMode = when (view.resizeMode) {
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT ->
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL ->
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+
+            else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+    }
+
+    fun player(): Player? = player
+
+    private fun neighbourChannel(offset: Int): Channel? {
+        val current = _state.value
+        val index = current.playlist.indexOfFirst { it.id == current.channel?.id }
+        if (index < 0) return null
+        return current.playlist.getOrNull(index + offset)
+    }
+
+    private fun ratioLabel(width: Int, height: Int): String {
+        val divisor = gcd(width, height)
+        val w = width / divisor
+        val h = height / divisor
+        return if (w <= 32 && h <= 32) "$w:$h" else {
+            val ratio = width.toFloat() / height
+            if (ratio >= 1.7f) "16:9" else if (ratio >= 1.3f) "4:3" else "1:1"
+        }
+    }
+
+    private fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
     fun bindPlayerView(view: PlayerView) {
         playerView = view
@@ -209,6 +315,12 @@ class PlayerViewModel(
         }
     }
 
+    fun togglePlayPause() {
+        val current = player ?: return
+        current.playWhenReady = !current.playWhenReady
+        _state.update { it.copy(isPlaying = current.playWhenReady) }
+    }
+
     fun selectStream(index: Int) {
         verificationRecorder.cancel()
         val current = _state.value
@@ -233,9 +345,8 @@ class PlayerViewModel(
     private fun resolveAndStart() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, failure = null) }
-            val channel = channelId?.let { id ->
-                runCatching { container.channelRepository.channel(id) }.getOrNull()
-            }
+            val catalog = runCatching { container.channelRepository.catalog() }.getOrNull()
+            val channel = activeChannelId?.let { id -> catalog?.channel(id) }
             val baseStreams: List<StreamSource> = when {
                 channel != null && channel.streams.isNotEmpty() -> channel.streams
                 directUrls.isNotEmpty() -> directUrls
@@ -266,6 +377,13 @@ class PlayerViewModel(
             } else {
                 baseStreams
             }
+            val deviceIds = runCatching {
+                container.playbackMemory.deviceVerificationsNow().channelIds
+            }.getOrDefault(emptySet())
+            val playlist = catalog?.let { loaded ->
+                ChannelFilters.apply(loaded.channels, ChannelFilter.VERIFIED, deviceIds)
+            }.orEmpty()
+            val playlistIndex = playlist.indexOfFirst { it.id == channel?.id }
             _state.update {
                 it.copy(
                     isLoading = false,
@@ -273,10 +391,15 @@ class PlayerViewModel(
                     streams = streams,
                     title = channel?.name ?: directTitle.orEmpty(),
                     currentStreamIndex = 0,
-                    isFavorite = channel?.id?.let { container.library.favorites.value.contains(it) } ?: false,
+                    isFavorite = channel?.id?.let { id ->
+                        container.library.favorites.value.contains(id)
+                    } ?: false,
                     isDeviceVerified = deviceVerified,
                     failure = null,
                     isTryingNextStream = false,
+                    playlist = playlist,
+                    hasPrevious = playlistIndex > 0,
+                    hasNext = playlistIndex >= 0 && playlistIndex < playlist.lastIndex,
                 )
             }
             startPlayer(streams[0])

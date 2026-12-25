@@ -1,0 +1,113 @@
+package com.rollinkxx.lumentv
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.rollinkxx.lumentv.core.DeviceMode
+import com.rollinkxx.lumentv.core.TestTags
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Evidence for the 2.0.0 layout: the splash, the TV channel drawer and the two
+ * player bars. Functional behaviour stays covered by the other test classes.
+ */
+@RunWith(AndroidJUnit4::class)
+class LayoutEvidenceTest {
+
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
+    @Test(timeout = 150_000)
+    fun splashShowsLogoVersionAndConnectionStatus() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java),
+        ).use {
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.SPLASH)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            captureScreenshot("21-splash")
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.SPLASH)
+                    .fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.waitUntil(timeoutMillis = 90_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_GRID)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    @Test(timeout = 150_000)
+    fun televisionHomeKeepsTheChannelDrawerOpen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java),
+        ).use { scenario ->
+            var isTv = false
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (!isTv) return@use
+            composeRule.waitUntil(timeoutMillis = 90_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_GRID)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_DRAWER)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(TestTags.HOME_DRAWER).assertExists()
+            captureScreenshot("22-tv-channel-drawer")
+        }
+    }
+
+    @Test(timeout = 180_000)
+    fun playerKeepsTopAndBottomBarsAndTheBroadcastBadge() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        for (name in SAMPLE_FILES) {
+            instrumentation.context.assets.open(name).use { input ->
+                File(context.cacheDir, name).outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+        }
+        val playlist = File(context.cacheDir, "sample.m3u8")
+        val intent = Intent(context, PlayerActivity::class.java).apply {
+            putExtra(PlayerActivity.EXTRA_STREAM_URL, Uri.fromFile(playlist).toString())
+            putExtra(PlayerActivity.EXTRA_TITLE, "Uji Tata Letak")
+        }
+        ActivityScenario.launch<PlayerActivity>(intent).use {
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.PLAYER_SURFACE)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            if (composeRule.onAllNodesWithTag(TestTags.PLAYER_CONTROLS)
+                    .fetchSemanticsNodes().isEmpty()
+            ) {
+                instrumentation.uiAutomation.executeShellCommand("input keyevent 23").close()
+            }
+            composeRule.waitUntil(timeoutMillis = 20_000) {
+                composeRule.onAllNodesWithTag(TestTags.PLAYER_TOP_BAR)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(TestTags.PLAYER_BOTTOM_BAR).assertExists()
+            composeRule.onNodeWithTag(TestTags.PLAYER_BADGE).assertExists()
+            captureScreenshot("23-player-bars")
+        }
+    }
+
+    private fun captureScreenshot(name: String) = ScreenshotSupport.capture(name)
+
+    private companion object {
+        val SAMPLE_FILES = listOf("sample.m3u8", "sample0.ts", "sample1.ts")
+    }
+}

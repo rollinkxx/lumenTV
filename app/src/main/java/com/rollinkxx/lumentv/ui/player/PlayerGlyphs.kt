@@ -101,3 +101,161 @@ fun VolumeGlyph(level: Float, tint: Color, modifier: Modifier = Modifier) {
         }
     }
 }
+
+@Composable
+fun PlayGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val path = Path().apply {
+            moveTo(size.width * 0.28f, size.height * 0.16f)
+            lineTo(size.width * 0.82f, size.height * 0.5f)
+            lineTo(size.width * 0.28f, size.height * 0.84f)
+            close()
+        }
+        drawPath(path, tint)
+    }
+}
+
+@Composable
+fun PauseGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val barWidth = size.width * 0.22f
+        val top = size.height * 0.18f
+        val height = size.height * 0.64f
+        drawRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.28f, top),
+            size = Size(barWidth, height),
+        )
+        drawRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.54f, top),
+            size = Size(barWidth, height),
+        )
+    }
+}
+
+@Composable
+fun SkipGlyph(tint: Color, modifier: Modifier = Modifier, forward: Boolean) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.09f
+        val centerY = size.height / 2f
+        val tipX = if (forward) size.width * 0.74f else size.width * 0.26f
+        val baseX = if (forward) size.width * 0.26f else size.width * 0.74f
+        val path = Path().apply {
+            moveTo(baseX, size.height * 0.2f)
+            lineTo(tipX, centerY)
+            lineTo(baseX, size.height * 0.8f)
+            close()
+        }
+        drawPath(path, tint)
+        val barX = if (forward) size.width * 0.78f else size.width * 0.16f
+        drawLine(
+            color = tint,
+            start = Offset(barX, size.height * 0.2f),
+            end = Offset(barX, size.height * 0.8f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+fun AspectGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.08f
+        drawRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.1f, size.height * 0.26f),
+            size = Size(size.width * 0.8f, size.height * 0.48f),
+            style = Stroke(width = stroke),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width * 0.34f, size.height * 0.36f),
+            end = Offset(size.width * 0.34f, size.height * 0.64f),
+            strokeWidth = stroke,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width * 0.66f, size.height * 0.36f),
+            end = Offset(size.width * 0.66f, size.height * 0.64f),
+            strokeWidth = stroke,
+        )
+    }
+}
+
+@Composable
+fun FullscreenGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.09f
+        val short = size.minDimension * 0.3f
+        val inset = size.minDimension * 0.14f
+        val max = size.minDimension - inset
+        drawLine(tint, Offset(inset, inset), Offset(inset + short, inset), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(inset, inset), Offset(inset, inset + short), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(max, inset), Offset(max - short, inset), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(max, inset), Offset(max, inset + short), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(inset, max), Offset(inset + short, max), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(inset, max), Offset(inset, max - short), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(max, max), Offset(max - short, max), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(max, max), Offset(max, max - short), stroke, StrokeCap.Round)
+    }
+}
+
+@Composable
+fun PipGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.08f
+        drawRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.1f, size.height * 0.2f),
+            size = Size(size.width * 0.8f, size.height * 0.6f),
+            style = Stroke(width = stroke),
+        )
+        drawRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.5f, size.height * 0.5f),
+            size = Size(size.width * 0.34f, size.height * 0.24f),
+        )
+    }
+}
+
+@Composable
+fun LockGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.08f
+        drawRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.24f, size.height * 0.44f),
+            size = Size(size.width * 0.52f, size.height * 0.38f),
+        )
+        drawArc(
+            color = tint,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(size.width * 0.32f, size.height * 0.18f),
+            size = Size(size.width * 0.36f, size.height * 0.4f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
+@Composable
+fun PlaylistGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.08f
+        val left = size.width * 0.16f
+        val right = size.width * 0.84f
+        listOf(0.26f, 0.5f, 0.74f).forEachIndexed { index, fraction ->
+            val end = if (index == 2) size.width * 0.6f else right
+            drawLine(
+                color = tint,
+                start = Offset(left, size.height * fraction),
+                end = Offset(end, size.height * fraction),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}

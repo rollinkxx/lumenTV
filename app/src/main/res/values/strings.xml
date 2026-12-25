@@ -72,4 +72,73 @@
     <string name="player_favorite_short">Favorit</string>
     <string name="player_unfavorite_short">Batal</string>
     <string name="player_controls_hint">Ketuk layar atau tekan OK untuk menampilkan kontrol</string>
+
+    <string name="browse_title">Daftar channel</string>
+    <string name="browse_open">Buka daftar channel</string>
+    <string name="browse_close">Tutup daftar</string>
+    <string name="browse_loading">Memuat daftar…</string>
+    <string name="browse_error">Gagal memuat daftar channel</string>
+    <string name="browse_pull_hint">Tarik untuk muat ulang</string>
+    <string name="browse_showing">%1$d dari %2$d channel</string>
+
+    <string name="rail_search">Cari</string>
+    <string name="rail_reload">Muat ulang</string>
+    <string name="rail_categories">Kategori</string>
+    <string name="rail_favorites">Favorit</string>
+    <string name="rail_settings">Pengaturan</string>
+    <string name="rail_info">Info</string>
+    <string name="rail_exit">Keluar</string>
+
+    <string name="header_categories">Kategori</string>
+    <string name="header_power">Matikan aplikasi</string>
+    <string name="header_clock_description">Jam digital</string>
+
+    <string name="filter_live">Acara live</string>
+    <string name="filter_live_hint">Hanya channel dengan stream ok saat probe</string>
+    <string name="server_all">Semua server</string>
+    <string name="favorites_manage">Favorit (%1$d)</string>
+    <string name="favorites_edit">Edit</string>
+    <string name="favorites_done">Selesai</string>
+    <string name="favorites_group_all">Semua grup</string>
+    <string name="channel_failed_short">Gagal</string>
+
+    <string name="player_back">Kembali</string>
+    <string name="player_quality">Kualitas</string>
+    <string name="player_aspect">Rasio aspek</string>
+    <string name="player_previous_channel">Channel sebelumnya</string>
+    <string name="player_next_channel">Channel berikutnya</string>
+    <string name="player_play_pause">Putar atau jeda</string>
+    <string name="player_fullscreen">Layar penuh</string>
+    <string name="player_playlist">Daftar putar</string>
+    <string name="player_lock">Kunci layar</string>
+    <string name="player_unlock">Buka kunci</string>
+    <string name="player_locked_hint">Layar terkunci. Tekan OK untuk membuka.</string>
+    <string name="player_reload">Muat Ulang</string>
+    <string name="player_next_channel_action">Saluran Berikutnya</string>
+    <string name="player_badge_gap">Info siaran</string>
+    <string name="player_audio_default">Audio</string>
+
+    <string name="splash_status_online">Terhubung ke internet</string>
+    <string name="splash_status_offline">Tanpa koneksi — katalog lokal tetap jalan</string>
+    <string name="splash_version">Versi %1$s</string>
+    <string name="splash_loading">Menyiapkan katalog…</string>
+
+    <string name="dialog_categories_title">Pilih kategori</string>
+    <string name="dialog_about_title">Tentang LumenTV</string>
+    <string name="dialog_about_body">LumenTV memutar channel TV streaming gratis dari katalog iptv-org dan playlist M3U publik. Setiap stream diperiksa dengan probe nyata sebelum ditandai terverifikasi. Tanpa login, tanpa iklan, tanpa analytics.</string>
+    <string name="dialog_about_stats">%1$d channel · %2$d terverifikasi · %3$d geo</string>
+    <string name="dialog_version">Versi %1$s (%2$d)</string>
+    <string name="dialog_exit_title">Keluar dari LumenTV?</string>
+    <string name="dialog_exit_body">Pemutaran berhenti dan aplikasi ditutup.</string>
+    <string name="dialog_exit_confirm">Keluar</string>
+    <string name="dialog_cancel">Batal</string>
+    <string name="dialog_settings_title">Pengaturan</string>
+    <string name="dialog_settings_catalog">Katalog offline dibaca dari aset APK, diperbarui lewat rilis aplikasi.</string>
+    <string name="dialog_update_title">Pembaruan tersedia</string>
+    <string name="dialog_update_body">Versi %1$s sudah tersedia. Versi terpasang %2$s.</string>
+    <string name="dialog_update_open">Buka halaman rilis</string>
+    <string name="dialog_close">Tutup</string>
+    <string name="update_check_failed">Belum bisa memeriksa pembaruan</string>
+    <string name="dialog_update_check">Periksa pembaruan</string>
+    <string name="dialog_up_to_date">Versi terbaru sudah terpasang</string>
 </resources>
