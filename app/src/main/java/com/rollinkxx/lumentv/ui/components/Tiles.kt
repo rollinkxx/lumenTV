@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -217,6 +218,8 @@ fun ChannelLogo(
     textSize: TextUnit,
     modifier: Modifier = Modifier,
     width: Dp = container,
+    containerColor: Color? = null,
+    shape: Shape = LumenShapes.Medium,
 ) {
     val accent = avatarAccent(channel.name)
     var logoFailed by remember(channel.logo) { mutableStateOf(false) }
@@ -224,8 +227,8 @@ fun ChannelLogo(
         modifier = modifier
             .width(width)
             .height(container)
-            .clip(LumenShapes.Medium)
-            .background(accent.copy(alpha = 0.16f)),
+            .clip(shape)
+            .background(containerColor ?: accent.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
         Text(

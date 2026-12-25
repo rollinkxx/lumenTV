@@ -7,23 +7,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.ui.browse.BrowseHeader
+import com.rollinkxx.lumentv.ui.browse.BrowseMetrics
 import com.rollinkxx.lumentv.ui.browse.BrowseRail
 import com.rollinkxx.lumentv.ui.theme.LumenAppTheme
 import java.util.concurrent.atomic.AtomicReference
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -32,10 +35,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Pins the drawer header and rail: the real layout pass (onTextLayout, not the
- * semantics snapshot) must not report visual overflow at the widths the app runs
- * at (330 dp drawer, 360/411 dp phones, 960 dp wide TV), and the TV rail keeps
- * icons without labels. A deliberately long title proves the detection works.
+ * Pins the 2.1.0 drawer header: 96 dp tall with a 56 dp country pill and a 56 dp
+ * power button, text that fits the real layout pass (onTextLayout, not the
+ * semantics snapshot), and the six icon-only rail buttons.
  */
 @RunWith(AndroidJUnit4::class)
 class BrowseHeaderLayoutTest {
@@ -43,103 +45,61 @@ class BrowseHeaderLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private var width by mutableStateOf(330.dp)
-    private var title by mutableStateOf("Daftar")
-    private var subtitle by mutableStateOf("13,5 rb channel")
-    private var subtitleSize by mutableStateOf(10.sp)
+    private var width by mutableStateOf(360.dp)
+    private var countryLabel by mutableStateOf("Indonesia")
+    private var withBack by mutableStateOf(true)
 
-    private val titleLayout = AtomicReference<TextLayoutResult?>(null)
-    private val subtitleLayout = AtomicReference<TextLayoutResult?>(null)
+    private val countryLayout = AtomicReference<TextLayoutResult?>(null)
 
     @Test(timeout = 120_000)
-    fun headerTextNeverOverflowsAtSupportedWidths() {
+    fun headerKeepsPillAndPowerSizedAtSupportedWidths() {
         composeRule.setContent {
             LumenAppTheme(isTv = true) {
-                Box(modifier = Modifier.width(width)) {
+                Box(modifier = Modifier.width(width).testTag(HOST)) {
                     BrowseHeader(
-                        title = title,
-                        subtitle = subtitle,
-                        subtitleSize = subtitleSize,
-                        onSearch = {},
-                        onCategories = {},
-                        onFavorites = {},
-                        onSettings = {},
+                        countryLabel = countryLabel,
+                        onCountry = {},
                         onPower = {},
-                        onBack = {},
-                        onTitleLayout = { titleLayout.set(it) },
-                        onSubtitleLayout = { subtitleLayout.set(it) },
+                        onBack = if (withBack) ({}) else null,
+                        onCountryLayout = { countryLayout.set(it) },
                     )
                 }
             }
         }
 
-        assertHeaderFits(330.dp, "Daftar", "13,5 rb channel", 10.sp)
-        // Longest country name at the TV drawer width.
-        assertHeaderFits(330.dp, "Republik Dominika", "13,5 rb channel", 10.sp)
-        assertHeaderFits(360.dp, "Umum", "2833 channel · 2513 terverifikasi", 9.sp)
-        assertHeaderFits(411.dp, "Dokumenter", "13562 channel · 9421 terverifikasi", 9.sp)
-        assertHeaderFits(960.dp, "Umum", "13562 channel · 9421 terverifikasi", 10.sp)
+        composeRule.runOnUiThread { withBack = true }
+        assertHeaderFits(360.dp, "Indonesia")
+        assertHeaderFits(411.dp, "Indonesia")
+        assertHeaderFits(960.dp, "Indonesia")
+        composeRule.runOnUiThread { withBack = false }
+        assertHeaderFits(360.dp, "Indonesia")
     }
 
     @Test(timeout = 120_000)
-    fun aDeliberatelyLongTitleIsReportedAsOverflowing() {
+    fun aDeliberatelyLongCountryLabelIsReportedAsOverflowing() {
         composeRule.setContent {
             LumenAppTheme(isTv = true) {
-                Box(modifier = Modifier.width(330.dp)) {
+                Box(modifier = Modifier.width(360.dp).testTag(HOST)) {
                     BrowseHeader(
-                        title = LONG_TITLE,
-                        subtitle = "13,5 rb channel",
-                        onSearch = {},
-                        onCategories = {},
-                        onFavorites = {},
-                        onSettings = {},
+                        countryLabel = LONG_LABEL,
+                        onCountry = {},
                         onPower = {},
-                        onBack = {},
-                        onTitleLayout = { titleLayout.set(it) },
-                        onSubtitleLayout = { subtitleLayout.set(it) },
+                        onCountryLayout = { countryLayout.set(it) },
                     )
                 }
             }
         }
         composeRule.waitForIdle()
-        val layout = titleLayout.get()
-        assertNotNull("tidak ada hasil onTextLayout untuk judul", layout)
+        val layout = countryLayout.get()
+        assertNotNull("tidak ada hasil onTextLayout untuk pil negara", layout)
         assertTrue(
-            "deteksi overflow tidak menandai judul 200 karakter",
+            "deteksi overflow tidak menandai label 200 karakter",
             layout!!.hasVisualOverflow,
         )
     }
 
     @Test(timeout = 60_000)
-    fun titleIsRenderedExactlyOnceWithoutDuplicatedLetters() {
-        composeRule.setContent {
-            LumenAppTheme(isTv = true) {
-                Box(modifier = Modifier.width(330.dp)) {
-                    BrowseHeader(
-                        title = "Umum",
-                        subtitle = "2833 channel · 2513 terverifikasi",
-                        onSearch = {},
-                        onCategories = {},
-                        onFavorites = {},
-                        onSettings = {},
-                        onPower = {},
-                        onBack = {},
-                        onTitleLayout = { titleLayout.set(it) },
-                        onSubtitleLayout = { subtitleLayout.set(it) },
-                    )
-                }
-            }
-        }
-        composeRule.onAllNodesWithTag(TestTags.BROWSE_TITLE).assertCountEquals(1)
-        composeRule.onNodeWithTag(TestTags.BROWSE_TITLE).assertTextEquals("Umum")
-        composeRule.onNodeWithTag(TestTags.BROWSE_SUBTITLE)
-            .assertTextEquals("2833 channel · 2513 terverifikasi")
-        composeRule.waitForIdle()
-        assertTitleAndSubtitleFit()
-    }
-
-    @Test(timeout = 60_000)
-    fun televisionRailShowsIconsOnlyWithContentDescriptions() {
+    fun railShowsSixIconButtonsWithoutLabels() {
         composeRule.setContent {
             LumenAppTheme(isTv = true) {
                 BrowseRail(
@@ -149,51 +109,64 @@ class BrowseHeaderLayoutTest {
                     onFavorites = {},
                     onSettings = {},
                     onInfo = {},
-                    onExit = {},
                 )
             }
         }
-        composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_ITEM).assertCountEquals(RAIL_ITEMS.size)
+        composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_ITEM)
+            .assertCountEquals(RAIL_ITEMS.size)
         composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_LABEL).assertCountEquals(0)
         RAIL_ITEMS.forEach { description ->
             composeRule.onNodeWithContentDescription(description).assertExists()
         }
+        val first = composeRule.onAllNodesWithTag(TestTags.BROWSE_RAIL_ITEM)[0]
+            .getUnclippedBoundsInRoot()
+        assertEquals(38f, first.width.value, 1f)
+        assertEquals(38f, first.height.value, 1f)
     }
 
-    private fun assertHeaderFits(widthDp: Dp, text: String, sub: String, size: TextUnit) {
+    private fun assertHeaderFits(widthDp: Dp, label: String) {
         composeRule.runOnUiThread {
             width = widthDp
-            title = text
-            subtitle = sub
-            subtitleSize = size
+            countryLabel = label
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(TestTags.BROWSE_TITLE).assertTextEquals(text)
-        composeRule.onNodeWithTag(TestTags.BROWSE_SUBTITLE).assertTextEquals(sub)
-        assertTitleAndSubtitleFit()
-    }
-
-    private fun assertTitleAndSubtitleFit() {
-        val titleResult = titleLayout.get()
-        assertNotNull("tidak ada hasil onTextLayout untuk judul", titleResult)
-        assertFalse(describe(TestTags.BROWSE_TITLE, titleResult!!), titleResult.hasVisualOverflow)
-        val subtitleResult = subtitleLayout.get()
-        assertNotNull("tidak ada hasil onTextLayout untuk subjudul", subtitleResult)
+        val host = composeRule.onNodeWithTag(HOST).getUnclippedBoundsInRoot()
+        assertEquals(
+            "tinggi header bukan ${BrowseMetrics.HeaderHeight}",
+            BrowseMetrics.HeaderHeight.value,
+            host.height.value,
+            1.5f,
+        )
+        val pill = composeRule.onNodeWithTag(TestTags.COUNTRY_PILL).getUnclippedBoundsInRoot()
+        assertEquals(56f, pill.height.value, 1.5f)
+        val power = composeRule.onNodeWithTag(TestTags.POWER_BUTTON).getUnclippedBoundsInRoot()
+        assertEquals(56f, power.height.value, 1.5f)
+        assertEquals(56f, power.width.value, 1.5f)
+        assertTrue(
+            "tombol daya keluar layar: ${power.right.value} > ${widthDp.value}",
+            power.right.value <= widthDp.value + 0.5f,
+        )
+        assertTrue(
+            "pil negara menabrak tombol daya: ${pill.right.value} > ${power.left.value}",
+            pill.right.value <= power.left.value + 0.5f,
+        )
+        val layout = countryLayout.get()
+        assertNotNull("tidak ada hasil onTextLayout untuk pil negara", layout)
         assertFalse(
-            describe(TestTags.BROWSE_SUBTITLE, subtitleResult!!),
-            subtitleResult.hasVisualOverflow,
+            describe(layout!!),
+            layout.hasVisualOverflow,
         )
     }
 
-    private fun describe(tag: String, layout: TextLayoutResult): String = buildString {
-        append("teks $tag terpotong: \"${layout.layoutInput.text.text}\"")
+    private fun describe(layout: TextLayoutResult): String = buildString {
+        append("teks pil negara terpotong: \"${layout.layoutInput.text.text}\"")
         append(" size=${layout.size}")
         append(" constraints=${layout.layoutInput.constraints}")
-        append(" maxLines=${layout.layoutInput.maxLines}")
     }
 
     private companion object {
-        val LONG_TITLE = "Judul channel yang sengaja dibuat sangat panjang ".repeat(5)
+        const val HOST = "header_host"
+        val LONG_LABEL = "Republik Yang Sangat Panjang Sekali ".repeat(5)
 
         val RAIL_ITEMS = listOf(
             "Cari",
@@ -202,7 +175,6 @@ class BrowseHeaderLayoutTest {
             "Favorit",
             "Pengaturan",
             "Info",
-            "Keluar",
         )
     }
 }

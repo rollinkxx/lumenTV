@@ -1,5 +1,6 @@
 package com.rollinkxx.lumentv.ui.browse
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,11 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -38,7 +40,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,8 +52,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,16 +73,11 @@ import com.rollinkxx.lumentv.ui.components.ChannelRow
 import com.rollinkxx.lumentv.ui.components.LumenChip
 import com.rollinkxx.lumentv.ui.components.LumenLogo
 import com.rollinkxx.lumentv.ui.components.SectionLabel
-import com.rollinkxx.lumentv.ui.components.StatusPill
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 import com.rollinkxx.lumentv.ui.theme.LumenShapes
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlinx.coroutines.delay
 
 /**
- * Short channel count for the 330/360 dp header: 2833 stays as is, 13562 becomes
+ * Short channel count for the drawer caption: 2833 stays as is, 13562 becomes
  * "13,5 rb channel" so the subtitle never needs an ellipsis.
  */
 @Composable
@@ -88,51 +88,7 @@ fun compactChannelCount(count: Int): String {
     return stringResource(R.string.browse_channel_count_compact, value)
 }
 
-/** Digital clock in the drawer header, refreshed once per second. */
-@Composable
-fun BrowseClock(modifier: Modifier = Modifier) {
-    fun readClock(): String = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-    var now by remember { mutableStateOf(readClock()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = readClock()
-            delay(1_000)
-        }
-    }
-    Text(
-        text = now,
-        color = LumenColors.Accent,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun HeaderAction(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    size: Dp = 34.dp,
-) {
-    Surface(
-        onClick = onClick,
-        shape = LumenShapes.Circle,
-        color = Color.White.copy(alpha = 0.08f),
-        modifier = Modifier.size(size),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                tint = LumenColors.TextLight,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
+/** Power glyph of the red shutdown button. */
 @Composable
 fun PowerGlyph(tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
@@ -156,108 +112,176 @@ fun PowerGlyph(tint: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Logo, category/search/favourite/settings/power actions and the clock. */
+/**
+ * Drawer header: logo on the left, the 56 dp country pill and the red power
+ * button on the right, on the darker header surface.
+ */
 @Composable
 fun BrowseHeader(
-    title: String,
-    subtitle: String?,
-    onSearch: () -> Unit,
-    onCategories: () -> Unit,
-    onFavorites: () -> Unit,
-    onSettings: () -> Unit,
+    countryLabel: String,
+    onCountry: () -> Unit,
     onPower: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    showActions: Boolean = true,
-    subtitleSize: TextUnit = 10.sp,
-    onTitleLayout: ((TextLayoutResult) -> Unit)? = null,
-    onSubtitleLayout: ((TextLayoutResult) -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
+    onCountryLayout: ((TextLayoutResult) -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                Surface(
-                    onClick = onBack,
-                    shape = LumenShapes.Circle,
-                    color = Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.size(30.dp).testTag(TestTags.BACK_BUTTON),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                            tint = LumenColors.TextLight,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(6.dp))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(BrowseMetrics.HeaderHeight)
+            .background(LumenColors.Header)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            SquareIconButton(
+                icon = Icons.Filled.ArrowBack,
+                description = stringResource(R.string.back),
+                onClick = onBack,
+                tag = TestTags.BACK_BUTTON,
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        LumenLogo(size = 36.dp, corner = 12.dp)
+        Spacer(Modifier.weight(1f))
+        CountryPill(
+            label = countryLabel,
+            onClick = onCountry,
+            onTextLayout = onCountryLayout,
+            focusRequester = focusRequester,
+        )
+        Spacer(Modifier.width(12.dp))
+        val powerDescription = stringResource(R.string.header_power)
+        Surface(
+            onClick = onPower,
+            shape = LumenShapes.Circle,
+            color = LumenColors.Power,
+            modifier = Modifier
+                .size(BrowseMetrics.PowerButton)
+                .testTag(TestTags.POWER_BUTTON)
+                .semantics { contentDescription = powerDescription },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                PowerGlyph(tint = Color.White, modifier = Modifier.size(26.dp))
             }
-            LumenLogo(size = 28.dp)
+        }
+    }
+}
+
+@Composable
+private fun CountryPill(
+    label: String,
+    onClick: () -> Unit,
+    onTextLayout: ((TextLayoutResult) -> Unit)?,
+    focusRequester: FocusRequester? = null,
+) {
+    val description = stringResource(R.string.header_country)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(BrowseMetrics.CountryPillCorner),
+        color = LumenColors.Primary,
+        contentColor = Color.White,
+        modifier = Modifier
+            .height(BrowseMetrics.CountryPillHeight)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .testTag(TestTags.COUNTRY_PILL)
+            .semantics { contentDescription = description },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = onTextLayout,
+                modifier = Modifier.weight(1f, fill = false),
+            )
             Spacer(Modifier.width(6.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = LumenColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = onTitleLayout,
-                    modifier = Modifier.testTag(TestTags.BROWSE_TITLE),
-                )
-                if (!subtitle.isNullOrBlank()) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SquareIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    tag: String? = null,
+    size: Dp = BrowseMetrics.HeaderActionButton,
+) {
+    Surface(
+        onClick = onClick,
+        shape = LumenShapes.Large,
+        color = Color.Transparent,
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, LumenColors.Outline),
+        modifier = Modifier
+            .size(size)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** Feed variants of the selected channel, scrolled horizontally. */
+@Composable
+fun VariantPillRow(
+    variants: List<ChannelVariant>,
+    selectedIndex: Int,
+    onSelect: (ChannelVariant) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth().testTag(TestTags.VARIANT_ROW),
+    ) {
+        items(variants, key = { variant -> variant.index }) { variant ->
+            val active = variant.index == selectedIndex
+            Surface(
+                onClick = { onSelect(variant) },
+                shape = LumenShapes.VariantPill,
+                color = if (active) LumenColors.Primary else LumenColors.PanelRaised,
+                contentColor = Color.White,
+                border = if (active) null else BorderStroke(1.dp, LumenColors.Outline),
+                modifier = Modifier
+                    .height(BrowseMetrics.VariantPillHeight)
+                    .testTag(
+                        if (active) TestTags.VARIANT_PILL_ACTIVE else TestTags.VARIANT_PILL,
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = subtitle,
-                        color = LumenColors.TextSecondary,
-                        fontSize = subtitleSize,
+                        text = variant.label,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        onTextLayout = onSubtitleLayout,
-                        modifier = Modifier.testTag(TestTags.BROWSE_SUBTITLE),
                     )
                 }
-            }
-            BrowseClock(modifier = Modifier.padding(start = 6.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showActions) {
-                HeaderAction(
-                    Icons.Filled.List,
-                    stringResource(R.string.header_categories),
-                    onCategories,
-                )
-                Spacer(Modifier.width(5.dp))
-                HeaderAction(Icons.Filled.Search, stringResource(R.string.rail_search), onSearch)
-                Spacer(Modifier.width(5.dp))
-                HeaderAction(
-                    Icons.Filled.Favorite,
-                    stringResource(R.string.rail_favorites),
-                    onFavorites,
-                )
-                Spacer(Modifier.width(5.dp))
-                HeaderAction(
-                    Icons.Filled.Settings,
-                    stringResource(R.string.rail_settings),
-                    onSettings,
-                )
-                Spacer(Modifier.width(5.dp))
-                Surface(
-                    onClick = onPower,
-                    shape = LumenShapes.Circle,
-                    color = LumenColors.Danger.copy(alpha = 0.22f),
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PowerGlyph(tint = LumenColors.SoftRed, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-            if (trailing != null) {
-                Spacer(Modifier.width(5.dp))
-                trailing()
             }
         }
     }
@@ -265,12 +289,11 @@ fun BrowseHeader(
 
 private data class RailItem(
     val icon: ImageVector,
-    val labelRes: Int,
-    val descriptionRes: Int = labelRes,
+    val descriptionRes: Int,
     val onClick: () -> Unit,
 )
 
-/** 52 dp icon rail on the left edge of the TV drawer. */
+/** 48 dp icon rail on the left edge of the drawer content. */
 @Composable
 fun BrowseRail(
     onSearch: () -> Unit,
@@ -279,75 +302,38 @@ fun BrowseRail(
     onFavorites: () -> Unit,
     onSettings: () -> Unit,
     onInfo: () -> Unit,
-    onExit: () -> Unit,
     modifier: Modifier = Modifier,
-    showLabels: Boolean = false,
 ) {
     val items = listOf(
-        RailItem(Icons.Filled.Search, R.string.rail_search, onClick = onSearch),
-        RailItem(
-            Icons.Filled.Refresh,
-            R.string.rail_reload_short,
-            R.string.rail_reload,
-            onClick = onReload,
-        ),
-        RailItem(Icons.Filled.List, R.string.rail_categories, onClick = onCategories),
-        RailItem(Icons.Filled.Favorite, R.string.rail_favorites, onClick = onFavorites),
-        RailItem(
-            Icons.Filled.Settings,
-            R.string.rail_settings_short,
-            R.string.rail_settings,
-            onClick = onSettings,
-        ),
-        RailItem(Icons.Filled.Info, R.string.rail_info, onClick = onInfo),
-        RailItem(Icons.Filled.ExitToApp, R.string.rail_exit, onClick = onExit),
+        RailItem(Icons.Filled.Search, R.string.rail_search, onSearch),
+        RailItem(Icons.Filled.Refresh, R.string.rail_reload, onReload),
+        RailItem(Icons.Filled.List, R.string.rail_categories, onCategories),
+        RailItem(Icons.Filled.Favorite, R.string.rail_favorites, onFavorites),
+        RailItem(Icons.Filled.Settings, R.string.rail_settings, onSettings),
+        RailItem(Icons.Filled.Info, R.string.rail_info, onInfo),
     )
     Column(
-        modifier = modifier
-            .width(52.dp)
-            .padding(horizontal = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.width(BrowseMetrics.RailWidth),
+        verticalArrangement = Arrangement.spacedBy(BrowseMetrics.RailGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items.forEach { item ->
-            Surface(
+            SquareIconButton(
+                icon = item.icon,
+                description = stringResource(item.descriptionRes),
                 onClick = item.onClick,
-                shape = LumenShapes.Small,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .testTag(TestTags.BROWSE_RAIL_ITEM),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = stringResource(item.descriptionRes),
-                        tint = LumenColors.TextLight,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    if (showLabels) {
-                        Text(
-                            text = stringResource(item.labelRes),
-                            color = LumenColors.TextLight,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            modifier = Modifier.testTag(TestTags.BROWSE_RAIL_LABEL),
-                        )
-                    }
-                }
-            }
+                tag = TestTags.BROWSE_RAIL_ITEM,
+                size = BrowseMetrics.RailButton,
+            )
         }
     }
 }
 
 /**
- * Channel browser used by the TV drawer and by the full-screen phone screen.
- * The panel owns the transient list filters (live only, favourite group, server)
- * because they only reshape the list the caller already handed over.
+ * Channel browser used by the floating TV drawer, the full-screen phone list
+ * and the player playlist. It owns the transient list filters (live only,
+ * favourite group, server) because they only reshape the list the caller
+ * already handed over.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -355,6 +341,7 @@ fun BrowsePanel(
     isTv: Boolean,
     title: String,
     subtitle: String,
+    countryLabel: String,
     filter: ChannelFilter,
     onFilter: (ChannelFilter) -> Unit,
     channels: List<Channel>,
@@ -373,15 +360,18 @@ fun BrowsePanel(
     onFavorites: () -> Unit,
     onSettings: () -> Unit,
     onInfo: () -> Unit,
-    onExit: () -> Unit,
+    onPower: () -> Unit,
+    onCountry: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenVariant: ((Channel, Int) -> Unit)? = null,
     listTag: String? = null,
     rowTag: String? = null,
     showRail: Boolean = isTv,
-    showActions: Boolean = true,
-    subtitleSize: TextUnit = 10.sp,
+    showVariants: Boolean = true,
+    showReloadFooter: Boolean = !isTv,
+    headerContent: (@Composable () -> Unit)? = null,
+    initialFocusRequester: FocusRequester? = null,
     onBack: (() -> Unit)? = null,
-    onClose: (() -> Unit)? = null,
     channelsLabel: String? = null,
     leadingContent: (LazyListScope.() -> Unit)? = null,
 ) {
@@ -419,25 +409,46 @@ fun BrowsePanel(
             .toList()
     }
 
+    // The drawer highlights the channel that is on air, otherwise the first
+    // channel that offers more than one feed so the variant row is useful.
+    val selectedChannel = remember(visible, currentChannelId) {
+        visible.firstOrNull { it.id == currentChannelId }
+            ?: visible.firstOrNull { it.streams.size > 1 }
+            ?: visible.firstOrNull()
+    }
+    val variants = remember(selectedChannel) { channelVariants(selectedChannel) }
+    var variantIndex by remember(selectedChannel?.id) { mutableStateOf(0) }
+
     Column(modifier = modifier.fillMaxSize()) {
-        BrowseHeader(
-            title = title,
-            subtitle = subtitle,
-            onSearch = onSearch,
-            onCategories = onCategories,
-            onFavorites = onFavorites,
-            onSettings = onSettings,
-            onPower = onExit,
-            onBack = onBack,
-            showActions = showActions,
-            subtitleSize = subtitleSize,
-            modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp),
-            trailing = if (onClose != null) {
-                { HeaderAction(Icons.Filled.List, stringResource(R.string.browse_close), onClose) }
-            } else {
-                null
-            },
-        )
+        if (headerContent != null) {
+            headerContent()
+        } else {
+            BrowseHeader(
+                countryLabel = countryLabel,
+                onCountry = onCountry,
+                onPower = onPower,
+                onBack = onBack,
+                focusRequester = initialFocusRequester,
+            )
+        }
+        if (showVariants && variants.isNotEmpty()) {
+            VariantPillRow(
+                variants = variants,
+                selectedIndex = variantIndex,
+                onSelect = { variant ->
+                    variantIndex = variant.index
+                    val channel = selectedChannel
+                    if (channel != null) {
+                        if (onOpenVariant != null) {
+                            onOpenVariant(channel, variant.index)
+                        } else {
+                            onOpenChannel(channel)
+                        }
+                    }
+                },
+            )
+        }
+        PanelCaption(title = title, subtitle = subtitle)
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (showRail) {
                 BrowseRail(
@@ -447,9 +458,7 @@ fun BrowsePanel(
                     onFavorites = onFavorites,
                     onSettings = onSettings,
                     onInfo = onInfo,
-                    onExit = onExit,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                    showLabels = false,
+                    modifier = Modifier.padding(start = 8.dp, top = 4.dp),
                 )
             }
             PullToRefreshBox(
@@ -458,8 +467,12 @@ fun BrowsePanel(
                 modifier = Modifier.weight(1f).fillMaxSize(),
             ) {
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    contentPadding = PaddingValues(
+                        start = if (showRail) 8.dp else 12.dp,
+                        end = 12.dp,
+                        bottom = 20.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(BrowseMetrics.RowGap),
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (listTag != null) Modifier.testTag(listTag) else Modifier),
@@ -493,9 +506,7 @@ fun BrowsePanel(
                             )
                         }
                     }
-                    if (leadingContent != null) {
-                        leadingContent()
-                    }
+                    if (leadingContent != null) leadingContent()
                     if (!channelsLabel.isNullOrBlank()) {
                         item(key = "channels-label") {
                             SectionLabel(
@@ -505,7 +516,7 @@ fun BrowsePanel(
                                     visible.size,
                                     totalCount,
                                 ),
-                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
                             )
                         }
                     }
@@ -552,6 +563,7 @@ fun BrowsePanel(
                             channel = channel,
                             isTv = isTv,
                             isFavorite = channel.id in favorites,
+                            selected = channel.id == selectedChannel?.id,
                             streaming = channel.id == currentChannelId,
                             hasFailed = channel.id in failed,
                             isDeviceVerified = channel.id in deviceVerified,
@@ -564,6 +576,73 @@ fun BrowsePanel(
                 }
             }
         }
+        if (showReloadFooter) {
+            ReloadPlaylistButton(onClick = onReload)
+        }
+    }
+}
+
+/** List title and count, pinned above the channel rows. */
+@Composable
+private fun PanelCaption(title: String, subtitle: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = LumenColors.TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag(TestTags.BROWSE_TITLE),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = subtitle,
+            color = LumenColors.TextSecondary,
+            fontSize = 11.sp,
+            maxLines = 1,
+            modifier = Modifier.testTag(TestTags.BROWSE_SUBTITLE),
+        )
+    }
+}
+
+/** Full-width reload action at the bottom of the phone list. */
+@Composable
+private fun ReloadPlaylistButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = LumenShapes.Large,
+        color = LumenColors.Primary,
+        contentColor = Color.White,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .height(56.dp)
+            .testTag(TestTags.RELOAD_PLAYLIST),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.reload_playlist),
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -575,7 +654,7 @@ private fun FilterPills(
 ) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(vertical = 6.dp),
+        contentPadding = PaddingValues(vertical = 4.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         item {
@@ -584,7 +663,7 @@ private fun FilterPills(
                 selected = filter == ChannelFilter.VERIFIED,
                 isTv = isTv,
                 onClick = { onFilter(ChannelFilter.VERIFIED) },
-                accent = LumenColors.Accent,
+                accent = LumenColors.Primary,
                 modifier = Modifier.testTag(TestTags.FILTER_VERIFIED),
             )
         }
@@ -628,7 +707,7 @@ private fun LiveToggle(liveOnly: Boolean, onChange: (Boolean) -> Unit) {
             Text(
                 text = stringResource(R.string.filter_live_hint),
                 color = LumenColors.TextSecondary,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -638,7 +717,7 @@ private fun LiveToggle(liveOnly: Boolean, onChange: (Boolean) -> Unit) {
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = LumenColors.BackgroundDeep,
-                checkedTrackColor = LumenColors.Green,
+                checkedTrackColor = LumenColors.Primary,
             ),
             modifier = Modifier.height(28.dp),
         )
@@ -662,7 +741,7 @@ private fun FavoriteGroupRow(
                 selected = selected == null,
                 isTv = false,
                 onClick = { onSelect(null) },
-                accent = LumenColors.Green,
+                accent = LumenColors.Primary,
             )
         }
         items(groups) { code ->
@@ -671,7 +750,7 @@ private fun FavoriteGroupRow(
                 selected = selected == code,
                 isTv = false,
                 onClick = { onSelect(code) },
-                accent = LumenColors.Green,
+                accent = LumenColors.Primary,
             )
         }
     }
@@ -688,14 +767,14 @@ private fun ServerRow(servers: List<String>, selected: String?, onSelect: (Strin
             Surface(
                 onClick = { onSelect(null) },
                 shape = LumenShapes.Pill,
-                color = if (selected == null) LumenColors.Blue else LumenColors.PanelRaised,
+                color = if (selected == null) LumenColors.SelectedRow else LumenColors.PanelRaised,
             ) {
                 Text(
                     text = stringResource(R.string.server_all),
                     color = if (selected == null) Color.White else LumenColors.LightBlue,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
@@ -716,9 +795,8 @@ private fun FavoriteBanner(count: Int, editing: Boolean, onToggle: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .background(LumenColors.Primary.copy(alpha = 0.16f), LumenShapes.Medium)
-            .border(1.dp, LumenColors.Primary.copy(alpha = 0.35f), LumenShapes.Medium)
+            .background(LumenColors.PanelRaised, LumenShapes.Medium)
+            .border(1.dp, LumenColors.Outline, LumenShapes.Medium)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -733,7 +811,7 @@ private fun FavoriteBanner(count: Int, editing: Boolean, onToggle: () -> Unit) {
         Surface(
             onClick = onToggle,
             shape = LumenShapes.Pill,
-            color = if (editing) LumenColors.Green else LumenColors.PrimaryDeep,
+            color = if (editing) LumenColors.Primary else LumenColors.PanelRaised,
         ) {
             Text(
                 text = stringResource(

@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Warning
@@ -81,6 +82,7 @@ import com.rollinkxx.lumentv.ui.browse.BrowsePanel
 import com.rollinkxx.lumentv.ui.components.CanvasButton
 import com.rollinkxx.lumentv.ui.components.ChannelLogo
 import com.rollinkxx.lumentv.ui.components.GlassPanel
+import com.rollinkxx.lumentv.ui.components.LumenLogo
 import com.rollinkxx.lumentv.ui.components.StatusPill
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 import com.rollinkxx.lumentv.ui.theme.LumenShapes
@@ -567,6 +569,7 @@ fun PlayerScreen(
                 isTv = isTv,
                 title = stringResource(R.string.browse_title_short),
                 subtitle = stringResource(R.string.player_playlist),
+                countryLabel = stringResource(R.string.player_playlist),
                 filter = playerFilter,
                 onFilter = { playerFilter = it },
                 channels = com.rollinkxx.lumentv.data.ChannelFilters.apply(
@@ -592,10 +595,14 @@ fun PlayerScreen(
                 onFavorites = {},
                 onSettings = {},
                 onInfo = {},
-                onExit = {},
-                showActions = false,
+                onPower = {},
+                onCountry = {},
                 showRail = false,
-                onClose = { drawerOpen = false },
+                showVariants = false,
+                showReloadFooter = false,
+                headerContent = {
+                    PlaylistHeader(onClose = { drawerOpen = false })
+                },
                 modifier = if (isTv) {
                     Modifier
                         .align(Alignment.CenterEnd)
@@ -609,6 +616,40 @@ fun PlayerScreen(
                         .background(LumenColors.Panel)
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistHeader(onClose: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LumenLogo(size = 28.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.player_playlist),
+            color = LumenColors.TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Surface(
+            onClick = onClose,
+            shape = LumenShapes.Large,
+            color = Color.White.copy(alpha = 0.08f),
+            modifier = Modifier.size(34.dp).testTag(TestTags.DRAWER_CLOSE),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.browse_close),
+                    tint = LumenColors.TextLight,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

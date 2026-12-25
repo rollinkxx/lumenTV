@@ -5,28 +5,38 @@ import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.rollinkxx.lumentv.core.DeviceMode
 import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.data.model.CatalogFile
+import com.rollinkxx.lumentv.ui.browse.BrowseMetrics
 import java.io.File
 import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Evidence for the 2.0.0 layout: the splash, the TV channel drawer and the two
- * player bars. Functional behaviour stays covered by the other test classes.
+ * Evidence for the 2.1.0 layout: the splash, the floating TV drawer on the left,
+ * the variant pills, the phone list with its reload button, the category dialog
+ * and the two player bars. Functional behaviour stays covered by the other test
+ * classes.
  */
 @RunWith(AndroidJUnit4::class)
 class LayoutEvidenceTest {
@@ -155,6 +165,164 @@ class LayoutEvidenceTest {
             composeRule.onNodeWithTag(TestTags.PLAYER_BOTTOM_BAR).assertExists()
             composeRule.onNodeWithTag(TestTags.PLAYER_BADGE).assertExists()
             captureScreenshot("23-player-bars")
+        }
+    }
+
+    @Test(timeout = 150_000)
+    fun televisionDrawerFloatsOnTheLeftWithOneSelectedRow() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java),
+        ).use { scenario ->
+            var isTv = false
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (!isTv) return@use
+            composeRule.waitUntil(timeoutMillis = 90_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_DRAWER)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_CHANNEL)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+            val drawer = composeRule.onNodeWithTag(TestTags.HOME_DRAWER)
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "drawer tidak berjarak 16 dp dari tepi kiri",
+                BrowseMetrics.DrawerMargin.value,
+                drawer.left.value,
+                1.5f,
+            )
+            assertEquals(
+                "drawer tidak menyisakan 16 dp di atas",
+                BrowseMetrics.DrawerMargin.value,
+                drawer.top.value,
+                1.5f,
+            )
+            val expectedWidth = (root.width.value - 2 * BrowseMetrics.DrawerMargin.value) *
+                BrowseMetrics.DRAWER_WIDTH_FRACTION
+            assertEquals(
+                "lebar drawer bukan 47 persen layar",
+                expectedWidth,
+                drawer.width.value,
+                4f,
+            )
+            assertTrue(
+                "drawer tidak berada di paruh kiri: kanan ${drawer.right.value} " +
+                    "dari lebar ${root.width.value}",
+                drawer.right.value < root.width.value * 0.6f,
+            )
+            val selectedRows = composeRule.onAllNodes(
+                hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
+            ).fetchSemanticsNodes()
+            assertEquals("harus ada tepat satu baris terpilih", 1, selectedRows.size)
+            captureScreenshot("25-tv-drawer-left")
+        }
+    }
+
+    @Test(timeout = 150_000)
+    fun televisionDrawerShowsTheChannelVariantPills() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java),
+        ).use { scenario ->
+            var isTv = false
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (!isTv) return@use
+            composeRule.waitUntil(timeoutMillis = 90_000) {
+                composeRule.onAllNodesWithTag(TestTags.VARIANT_ROW)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL_ACTIVE)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val active = composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL_ACTIVE)
+                .fetchSemanticsNodes().size
+            val inactive = composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL)
+                .fetchSemanticsNodes().size
+            assertEquals("pil varian aktif harus tunggal", 1, active)
+            assertTrue(
+                "baris pil varian hanya berisi satu feed ($active aktif, $inactive lain)",
+                active + inactive >= 2,
+            )
+            captureScreenshot("26-tv-variant-pills")
+        }
+    }
+
+    @Test(timeout = 180_000)
+    fun phoneChannelListFillsTheScreenWithTheReloadButton() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java),
+        ).use { scenario ->
+            var isTv = true
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (isTv) return@use
+            composeRule.waitUntil(timeoutMillis = 90_000) {
+                composeRule.onAllNodesWithTag(TestTags.CHANNEL_GRID)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+            val list = composeRule.onNodeWithTag(TestTags.HOME_GRID)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "daftar channel tidak memakai layar penuh: ${list.height.value} dari " +
+                    "${root.height.value}",
+                list.height.value > root.height.value * 0.5f,
+            )
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.RELOAD_PLAYLIST)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val reload = composeRule.onNodeWithTag(TestTags.RELOAD_PLAYLIST)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "tombol muat ulang tidak di bawah layar: ${reload.bottom.value}",
+                reload.bottom.value > root.height.value * 0.75f,
+            )
+            captureScreenshot("27-phone-channel-list")
+        }
+    }
+
+    @Test(timeout = 180_000)
+    fun phoneCategoryDialogUsesTheDrawerPanel() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java),
+        ).use { scenario ->
+            var isTv = true
+            scenario.onActivity { activity -> isTv = DeviceMode.isTelevision(activity) }
+            if (isTv) return@use
+            composeRule.waitUntil(timeoutMillis = 90_000) {
+                composeRule.onAllNodesWithTag(TestTags.CHANNEL_GRID)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.HOME_ACTION_CATEGORIES)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(TestTags.HOME_ACTION_CATEGORIES)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(TestTags.CATEGORY_DIALOG_TITLE)
+                .assertTextEquals(context.getString(R.string.dialog_categories_title))
+            assertTrue(
+                "dialog kategori tanpa baris",
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG_ROW)
+                    .fetchSemanticsNodes().isNotEmpty(),
+            )
+            captureScreenshot("28-phone-category-dialog")
+            composeRule.onNodeWithTag(TestTags.DIALOG_CANCEL)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitUntil(timeoutMillis = 20_000) {
+                composeRule.onAllNodesWithTag(TestTags.CATEGORY_DIALOG)
+                    .fetchSemanticsNodes().isEmpty()
+            }
         }
     }
 

@@ -17,22 +17,41 @@ import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
 object LumenColors {
     val Background = Color(0xFF0B1626)
     val BackgroundDeep = Color(0xFF07101C)
-    val Panel = Color(0xFF122131)
-    val PanelRaised = Color(0xFF182A3C)
-    val Primary = Color(0xFF008BBB)
-    val PrimaryDark = Color(0xFF007AA5)
-    val PrimaryDeep = Color(0xFF006B99)
+
+    /** Floating channel drawer. */
+    val Panel = Color(0xFF0F1E2E)
+
+    /** Drawer header above the variant row. */
+    val Header = Color(0xFF0E1B2A)
+
+    /** One channel row inside the drawer. */
+    val Row = Color(0xFF122131)
+
+    /** Inactive variant pill and other raised chips. */
+    val PanelRaised = Color(0xFF16283C)
+    val Outline = Color(0xFF1E3A5F)
+
+    val Primary = Color(0xFF0FA3D9)
+    val PrimaryDark = Color(0xFF0B7FA9)
+    val PrimaryDeep = Color(0xFF0A6B8F)
+    val Cyan = Color(0xFF0FA3D9)
     val Accent = Color(0xFF38BDF8)
-    val Cyan = Color(0xFF00E5FF)
+    val Teal = Color(0xFF0E7490)
+    val SelectedRow = Color(0xFF1D4ED8)
+    val SelectedRowBorder = Color(0xFF3B82F6)
+    val Power = Color(0xFFE23B3B)
+
     val Green = Color(0xFF4ADE80)
     val Blue = Color(0xFF0070FF)
     val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFCBD5E1)
+    val TextSecondary = Color(0xFF94A3B8)
     val TextLight = Color(0xFFD4E4FA)
     val LightBlue = Color(0xFF7DD3FC)
     val SoftRed = Color(0xFFFCA5A5)
     val Danger = Color(0xFFEF4444)
-    val Outline = Color(0xFF1E3448)
+
+    /** Row chevron. */
+    val Chevron = Color(0xFF64748B)
     val Scrim = Color(0xE6000000)
 }
 
@@ -42,6 +61,10 @@ object LumenShapes {
     val Medium = RoundedCornerShape(10.dp)
     val Large = RoundedCornerShape(12.dp)
     val XLarge = RoundedCornerShape(24.dp)
+
+    /** Floating drawer, variant pills and dialogs. */
+    val Drawer = RoundedCornerShape(24.dp)
+    val VariantPill = RoundedCornerShape(12.dp)
     val Panel = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
     val Pill = RoundedCornerShape(99.dp)
     val Circle = CircleShape

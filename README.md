@@ -9,53 +9,49 @@ sepuluh playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar 
 dibuka tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata dan diberi status
 per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi jaringan Indonesia), atau `dead`.
 
-## Tata letak v2.0.0
+## Tata letak v2.1.0
 
-Versi 2.0.0 menata ulang seluruh antarmuka mengikuti satu sistem visual dengan dua tata
-letak. Di TV, daftar channel berada di drawer sisi kanan selebar 330 dp yang bisa dibuka dan
-ditutup; di HP daftar yang sama menjadi layar penuh. Pemutar selalu penuh layar dengan bar
-atas dan bar bawah yang identik di kedua perangkat.
+Versi 2.1.0 mengikuti ukuran dan susunan aplikasi referensi ionTV, dibangun ulang dengan
+Compose memakai palet dan geometri di bawah ini. Di TV daftar channel menjadi drawer
+mengambang di kiri yang menutup sebagian beranda; di HP daftar yang sama memakai layar
+penuh. Pemutar tetap penuh layar dengan bar atas dan bar bawah seperti versi sebelumnya.
 
 - Splash: logo di tengah, progress, label versi, dan status koneksi. Katalog dibaca dari
   aset selama splash (minimal 2 detik) sehingga beranda langsung siap.
-- Hero beranda: tagline mendapat baris sendiri dan pill statistik di HP memakai bentuk
-  ringkas "13562 · 9421 ok · 1040 geo", sehingga judul dan tagline tidak terpotong pada
-  360 dp; TV tetap memakai bentuk panjang.
-- Pemutar: video penuh layar, overlay kontrol muncul saat tap atau OK dan hilang setelah 4
-  detik.
-  - Bar atas 60 dp dengan gradien gelap: tombol kembali 40 dp, nama channel 16 sp satu baris
-    dengan ellipsis, lalu tombol volume, kualitas, PiP, dan kunci layar 40 dp berjarak 8 dp.
-  - Bar bawah 60 dp dengan gradien gelap: rasio aspek, channel sebelumnya, putar atau jeda
-    48 dp bulat, channel berikutnya, layar penuh, dan daftar putar; ikon 44 dp berjarak 16 dp.
-  - Badge tetap di kanan atas: pil rasio (#0070FF), audio (#4ADE80), kualitas (#38BDF8),
-    logo 28 dp, dan nama channel 14 sp #D4E4FA.
-  - Indikator gestur: panel kaca membulat, ikon 20 dp, bar vertikal 6x64 dp dengan latar
-    putih 20 persen dan isi cyan #00E5FF, persen 11 sp di bawah; hilang setelah 2 detik.
-  - Panel error: panel kaca dengan ikon 36 dp, pesan 15 sp, detail 11 sp #CBD5E1, tombol
-    Muat Ulang dan Saluran Berikutnya 13 sp.
-  - Kunci layar menyembunyikan semua kontrol dan menahan tombol Back sampai dibuka lewat
-    tombol Buka kunci.
-  - Daftar putar membuka drawer channel di dalam pemutar (330 dp di TV, layar penuh di HP)
-    untuk pindah channel tanpa keluar dari pemutar.
-- Drawer daftar channel: header dua baris berisi logo, judul, jam digital, lalu tombol
-  kategori, cari, favorit, pengaturan, dan daya 34 dp. Judul dan subjudul header memakai
-  teks pendek (misalnya "Daftar" dan "13,5 rb channel") sehingga tidak pernah terpotong
-  dengan elipsis pada 330, 360, 411, maupun 960 dp. Rel ikon 52 dp (cari, muat ulang,
-  kategori, favorit, pengaturan, info, keluar) menampilkan ikon 22 dp saja di TV; label
-  rel hanya dirender bila rel dilebarkan (`showLabels`), dan setiap ikon tetap punya
-  content description. Isi berupa pil
-  kategori yang bisa digeser, toggle Acara live, grup favorit, chip server, banner edit
-  favorit, lalu daftar channel dengan tarik untuk muat ulang, indikator memuat, dan teks
-  error.
-- Baris channel: logo 54x40 dp, nama 14 sp putih, badge server 8.5 sp #7DD3FC, subjudul
-  11 sp #CBD5E1, badge sedang diputar 9.5 sp, ikon favorit 15 dp, chevron 14 dp, tombol hapus
-  34 dp saat mode edit, dan garis sorot cyan pada baris aktif.
-- Dialog: pilih kategori, tentang, pengaturan (termasuk periksa pembaruan), konfirmasi
-  keluar, dan pembaruan tersedia. Tombol Back di beranda membuka konfirmasi keluar.
-- Palet: latar #0B1626, panel #122131, primer #008BBB, primer gelap #007AA5 dan #006B99,
-  aksen #38BDF8, cyan #00E5FF, hijau #4ADE80, biru #0070FF, teks sekunder #CBD5E1, teks
-  terang #D4E4FA, biru muda #7DD3FC, merah lembut #FCA5A5, merah #EF4444. Radius 8, 10, 12,
-  24, 28 dp dan 99 dp untuk pil.
+- Drawer TV: mengambang di kiri, margin 16 dp di semua sisi, lebar 47 persen layar, sudut
+  24 dp, latar #0F1E2E di atas latar aplikasi #0B1626. Konten beranda tetap terlihat di
+  sisi kanan drawer.
+- Header drawer: tinggi 96 dp, latar #0E1B2A, sudut atas mengikuti panel. Logo 36 dp di
+  kiri, pil negara 56 dp di kanan (teks 18 sp dan chevron bawah, latar cyan #0FA3D9, sudut
+  28 dp) yang membuka dialog Pilih Negara, lalu tombol daya bulat 56 dp #E23B3B dengan
+  glyph power putih.
+- Baris pil varian: di bawah header, tinggi 56 dp, sudut 12 dp, bisa digeser horizontal.
+  Pil aktif terisi cyan #0FA3D9 dengan teks putih; pil lain berlatar #16283C dengan garis
+  tepi 1 dp #1E3A5F. Isinya feed dari channel yang sedang disorot: feed pertama memakai
+  nama channel, feed berikutnya memakai label kualitas (misalnya "ANTV 720P") atau nomor
+  feed ("ANTV V3"). Memilih pil memutar channel lewat feed tersebut.
+- Rel ikon di kiri isi drawer: lebar 48 dp, tombol kotak membulat 38 dp dengan sudut 12 dp,
+  garis tepi 1 dp #1E3A5F, ikon putih 20 dp, jarak 10 dp. Urutan: cari, muat ulang,
+  kategori, favorit, pengaturan, info.
+- Baris channel: tinggi 88 dp, latar #122131, sudut 12 dp, jarak 8 dp, padding 12 dp.
+  Logo 64 dp persegi bersudut 12 dp dengan latar putih, nama 20 sp bold putih, pil
+  "N server" (#0E7490, teks putih 12 sp, sudut 10 dp, padding 8 dp) di kanan nama,
+  subjudul miring 14 sp #94A3B8, dan chevron 16 dp #64748B. Baris terpilih memakai latar
+  #1D4ED8 dengan garis tepi 2 dp #3B82F6. Katalog tidak memuat EPG, jadi subjudul berisi
+  negara dan kategori channel, bukan judul acara.
+- HP: header yang sama (logo, pil negara, tombol daya) di atas daftar channel layar penuh
+  tanpa rel ikon, pil pencarian, pil aksi Semua/Favorit/Riwayat/Kategori/Cari, lalu tombol
+  "Muat ulang playlist" selebar layar di bawah daftar.
+- Dialog Pilih Kategori: panel #0F1E2E bersudut 24 dp, judul 24 sp bold, baris 72 dp
+  dengan nama kategori 20 sp dan pil jumlah (#0E7490, teks putih 14 sp), baris terpilih
+  berlatar #1D4ED8 dengan garis tepi 2 dp #3B82F6, footer berisi logo di kiri dan tombol
+  Batal di kanan. Dialog Pilih Negara memakai panel dan baris yang sama.
+- Pemutar tidak berubah dari 2.0.0: video penuh layar, overlay kontrol hilang setelah 4
+  detik, bar atas 60 dp dan bar bawah 60 dp, badge rasio/audio/kualitas, indikator gestur,
+  panel error, kunci layar, dan drawer daftar putar di dalam pemutar.
+- Palet: latar #0B1626, panel #0F1E2E, header #0E1B2A, baris #122131, garis #1E3A5F, cyan
+  #0FA3D9, biru pilih #1D4ED8, garis pilih #3B82F6, teal pil #0E7490, merah daya #E23B3B,
+  teks #FFFFFF, teks sekunder #94A3B8. Radius 8, 10, 12, 24, 28 dp dan 99 dp untuk pil.
 
 ## Fitur yang dipertahankan
 
@@ -200,7 +196,7 @@ sehingga ikut terunggah.
 | Coil | 2.7.0 |
 | compileSdk / targetSdk | 35 |
 | minSdk | 24 |
-| versionCode / versionName | 7 / 2.0.0 |
+| versionCode / versionName | 8 / 2.1.0 |
 
 `minSdk 24` dipilih karena Compose, Media3, dan Compose for TV mendukung API 21+, sementara
 Android TV yang masih dipakai sehari-hari umumnya API 24+. `compileSdk`/`targetSdk 35`
@@ -331,13 +327,17 @@ izinkan pemasangan dari sumber tidak dikenal.
   expand), fallback otomatis ke stream berikutnya dengan indikator "Mencoba stream lain",
   ingatan stream terakhir yang berhasil di DataStore, pesan gagal total beserta tombol coba
   lagi, badge "Jalan di perangkat ini" di beranda beserta penghapusannya lewat tombol player,
-  chip kualitas aktif yang unik dan baris chip yang bisa digeser, tampilan splash, drawer
-  kanan di TV tanpa label rel, header drawer yang tidak terpotong pada 330/360/411/960 dp
-  (diukur dari `hasVisualOverflow` hasil `onTextLayout`, dengan kasus kontrol 200 karakter
-  yang memang harus terdeteksi), tepat satu node judul, bar atas dan bar bawah pemutar,
-  serta pemutaran channel terverifikasi
-  dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional memakai media
-  lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
+  chip kualitas aktif yang unik dan baris chip yang bisa digeser, tampilan splash, drawer TV
+  mengambang di kiri (16 dp dari tepi, lebar 47 persen, tepat satu baris terpilih), baris pil
+  varian channel TV, daftar HP layar penuh dengan tombol "Muat ulang playlist", dialog Pilih
+  Kategori, header drawer 96 dp dengan pil negara 56 dp dan tombol daya 56 dp yang tidak
+  terpotong pada 360/411/960 dp (diukur dari `hasVisualOverflow` hasil `onTextLayout`, dengan
+  kasus kontrol 200 karakter yang memang harus terdeteksi), rel ikon 38 dp tanpa label,
+  warna baris terpilih #1D4ED8 dan garis tepi #3B82F6 yang dibaca langsung dari piksel
+  (`ChannelRowStyleTest`), bar atas dan bar bawah pemutar, serta pemutaran channel
+  terverifikasi dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional
+  memakai media lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh
+  jaringan.
 
 ## CI
 

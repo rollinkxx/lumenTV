@@ -97,6 +97,8 @@
 
     <string name="header_categories">Kategori</string>
     <string name="header_power">Matikan aplikasi</string>
+    <string name="header_country">Pilih negara</string>
+    <string name="country_default">Indonesia</string>
     <string name="header_clock_description">Jam digital</string>
 
     <string name="filter_live">Acara live</string>
@@ -107,6 +109,8 @@
     <string name="favorites_done">Selesai</string>
     <string name="favorites_group_all">Semua grup</string>
     <string name="channel_failed_short">Gagal</string>
+    <string name="server_count">%1$d server</string>
+    <string name="reload_playlist">Muat ulang playlist</string>
 
     <string name="player_back">Kembali</string>
     <string name="player_quality">Kualitas</string>
@@ -129,7 +133,9 @@
     <string name="splash_version">Versi %1$s</string>
     <string name="splash_loading">Menyiapkan katalog…</string>
 
-    <string name="dialog_categories_title">Pilih kategori</string>
+    <string name="dialog_categories_title">Pilih Kategori</string>
+    <string name="dialog_countries_title">Pilih Negara</string>
+    <string name="dialog_all_countries">Semua negara</string>
     <string name="dialog_about_title">Tentang LumenTV</string>
     <string name="dialog_about_body">LumenTV memutar channel TV streaming gratis dari katalog iptv-org dan playlist M3U publik. Setiap stream diperiksa dengan probe nyata sebelum ditandai terverifikasi. Tanpa login, tanpa iklan, tanpa analytics.</string>
     <string name="dialog_about_stats">%1$d channel · %2$d terverifikasi · %3$d geo</string>

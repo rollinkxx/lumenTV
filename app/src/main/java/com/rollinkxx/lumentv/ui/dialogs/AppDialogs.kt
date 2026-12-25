@@ -2,18 +2,24 @@ package com.rollinkxx.lumentv.ui.dialogs
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,14 +31,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.rollinkxx.lumentv.R
+import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.data.model.CategoryInfo
-import com.rollinkxx.lumentv.ui.components.LumenChip
+import com.rollinkxx.lumentv.data.model.CountryInfo
+import com.rollinkxx.lumentv.ui.components.LumenLogo
 import com.rollinkxx.lumentv.ui.theme.LumenColors
+import com.rollinkxx.lumentv.ui.theme.LumenShapes
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +59,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 sealed interface AppDialog {
     data object Categories : AppDialog
+    data object Countries : AppDialog
     data object About : AppDialog
     data object Settings : AppDialog
     data object Exit : AppDialog
@@ -125,10 +141,124 @@ private fun LumenDialog(
     )
 }
 
+/**
+ * Category and country picker: 24 dp panel, 72 dp rows with a count pill, and a
+ * footer with the logo and the cancel action.
+ */
+@Composable
+private fun PickerDialog(
+    title: String,
+    tag: String,
+    titleTag: String,
+    onDismiss: () -> Unit,
+    rows: LazyListScope.() -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = LumenShapes.Drawer,
+            color = LumenColors.Panel,
+            modifier = Modifier.fillMaxWidth(0.88f).testTag(tag),
+        ) {
+            Column {
+                Text(
+                    text = title,
+                    color = LumenColors.TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp)
+                        .testTag(titleTag),
+                )
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                ) {
+                    rows()
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LumenLogo(size = 32.dp)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag(TestTags.DIALOG_CANCEL),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dialog_cancel),
+                            color = LumenColors.TextLight,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerRow(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = LumenShapes.Large,
+        color = if (selected) LumenColors.SelectedRow else LumenColors.Row,
+        contentColor = LumenColors.TextPrimary,
+        border = if (selected) {
+            BorderStroke(2.dp, LumenColors.SelectedRowBorder)
+        } else {
+            null
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .testTag(tag)
+            .semantics { this.selected = selected },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = LumenColors.TextPrimary,
+                fontSize = 20.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.size(8.dp))
+            Surface(color = LumenColors.Teal, shape = LumenShapes.Medium) {
+                Text(
+                    text = count.toString(),
+                    color = LumenColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun AppDialogHost(
     dialog: AppDialog?,
     categories: List<CategoryInfo>,
+    countries: List<CountryInfo>,
     channelCount: Int,
     verifiedCount: Int,
     geoCount: Int,
@@ -136,8 +266,11 @@ fun AppDialogHost(
     versionCode: Long,
     onDismiss: () -> Unit,
     onOpenCategory: (String) -> Unit,
+    onOpenCountry: (String) -> Unit,
     onConfirmExit: () -> Unit,
     onClearHistory: () -> Unit,
+    selectedCategoryId: String? = null,
+    selectedCountryCode: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -171,27 +304,55 @@ fun AppDialogHost(
     when (dialog) {
         null -> Unit
 
-        AppDialog.Categories -> LumenDialog(
+        AppDialog.Categories -> PickerDialog(
             title = stringResource(R.string.dialog_categories_title),
+            tag = TestTags.CATEGORY_DIALOG,
+            titleTag = TestTags.CATEGORY_DIALOG_TITLE,
             onDismiss = onDismiss,
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(categories, key = { it.id }) { category ->
-                    LumenChip(
-                        text = "${category.name}  ${category.count}",
-                        selected = false,
-                        isTv = false,
-                        onClick = {
-                            onOpenCategory(category.id)
-                            onDismiss()
-                        },
-                        accent = LumenColors.Accent,
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    )
-                }
+            items(categories, key = { it.id }) { category ->
+                PickerRow(
+                    label = category.name,
+                    count = category.count,
+                    selected = category.id == selectedCategoryId,
+                    tag = TestTags.CATEGORY_DIALOG_ROW,
+                    onClick = {
+                        onOpenCategory(category.id)
+                        onDismiss()
+                    },
+                )
+            }
+        }
+
+        AppDialog.Countries -> PickerDialog(
+            title = stringResource(R.string.dialog_countries_title),
+            tag = TestTags.COUNTRY_DIALOG,
+            titleTag = TestTags.COUNTRY_DIALOG_TITLE,
+            onDismiss = onDismiss,
+        ) {
+            item(key = "all-countries") {
+                PickerRow(
+                    label = stringResource(R.string.dialog_all_countries),
+                    count = channelCount,
+                    selected = selectedCountryCode == null,
+                    tag = TestTags.COUNTRY_DIALOG_ROW,
+                    onClick = {
+                        onOpenCountry("")
+                        onDismiss()
+                    },
+                )
+            }
+            items(countries, key = { it.code }) { country ->
+                PickerRow(
+                    label = country.name,
+                    count = country.count,
+                    selected = country.code == selectedCountryCode,
+                    tag = TestTags.COUNTRY_DIALOG_ROW,
+                    onClick = {
+                        onOpenCountry(country.code)
+                        onDismiss()
+                    },
+                )
             }
         }
 
