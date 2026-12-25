@@ -345,7 +345,13 @@ class PlayerViewModel(
     private fun resolveAndStart() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, failure = null) }
-            val catalog = runCatching { container.channelRepository.catalog() }.getOrNull()
+            // Direct-URL playback never touches the catalog; only channel playback
+            // needs it for the title, streams and the neighbour playlist.
+            val catalog = if (activeChannelId != null) {
+                runCatching { container.channelRepository.catalog() }.getOrNull()
+            } else {
+                null
+            }
             val channel = activeChannelId?.let { id -> catalog?.channel(id) }
             val baseStreams: List<StreamSource> = when {
                 channel != null && channel.streams.isNotEmpty() -> channel.streams

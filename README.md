@@ -17,7 +17,7 @@ ditutup; di HP daftar yang sama menjadi layar penuh. Pemutar selalu penuh layar 
 atas dan bar bawah yang identik di kedua perangkat.
 
 - Splash: logo di tengah, progress, label versi, dan status koneksi. Katalog dibaca dari
-  aset selama splash (minimal 1,2 detik) sehingga beranda langsung siap.
+  aset selama splash (minimal 2 detik) sehingga beranda langsung siap.
 - Pemutar: video penuh layar, overlay kontrol muncul saat tap atau OK dan hilang setelah 4
   detik.
   - Bar atas 60 dp dengan gradien gelap: tombol kembali 40 dp, nama channel 16 sp satu baris

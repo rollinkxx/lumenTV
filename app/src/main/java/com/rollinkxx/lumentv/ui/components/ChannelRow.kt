@@ -110,7 +110,7 @@ fun ChannelRow(
                 channel = channel,
                 container = 40.dp,
                 textSize = 14.sp,
-                modifier = Modifier.width(54.dp).height(40.dp),
+                width = 54.dp,
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -76,7 +76,7 @@ Aturan tetap dari pemilik repo:
   `PLAYER_BADGE`, `PLAYER_LOCK`, `PLAYER_UNLOCK`, `PLAYER_PLAYLIST`, `PLAYER_NEXT_CHANNEL`,
   `CHANNEL_ROW`.
 - Splash aktif di `LumenRoot` (bukan di MainActivity): katalog dibaca selama splash dengan
-  durasi minimal 1.200 ms, status koneksi dari `ConnectivityManager`, versi dari
+  durasi minimal 2.000 ms, status koneksi dari `ConnectivityManager`, versi dari
   PackageManager (`AppInfo`). MainActivity hanya memanggil `LumenTheme { LumenRoot(isTv) }`.
 - Pemutar 2.0.0: root Compose wajib transparan (tanpa `background(Color.Black)`) karena
   `PlayerView` berada di belakang `ComposeView`; latar hitam datang dari shutter PlayerView

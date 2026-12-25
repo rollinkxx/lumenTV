@@ -119,6 +119,7 @@ fun PlayerScreen(
     var unlockVisible by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var slidersVisible by remember { mutableStateOf(true) }
+    var chipsVisible by remember { mutableStateOf(true) }
     var playerFilter by remember { mutableStateOf(com.rollinkxx.lumentv.data.ChannelFilter.VERIFIED) }
     val focusManager = LocalFocusManager.current
     val backFocus = remember { FocusRequester() }
@@ -310,9 +311,10 @@ fun PlayerScreen(
         }
 
         val channel = state.channel
-        if (!isInPictureInPicture && !locked && channel != null) {
+        if (!isInPictureInPicture && !locked && state.title.isNotBlank()) {
             PlayerBadge(
                 channel = channel,
+                title = state.title,
                 state = state,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -375,7 +377,10 @@ fun PlayerScreen(
                                 toggleMute()
                             }
                         },
-                        onQuality = { keepControlsAlive() },
+                        onQuality = {
+                            chipsVisible = !chipsVisible
+                            keepControlsAlive()
+                        },
                         onMinimize = onMinimize,
                         onLock = {
                             locked = true
@@ -391,7 +396,7 @@ fun PlayerScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                     Spacer(Modifier.weight(1f))
-                    if (state.streams.isNotEmpty()) {
+                    if (chipsVisible && state.streams.isNotEmpty()) {
                         StreamQualityRow(
                             streams = state.streams,
                             currentIndex = state.currentStreamIndex,
@@ -610,7 +615,8 @@ fun PlayerScreen(
 
 @Composable
 private fun PlayerBadge(
-    channel: Channel,
+    channel: Channel?,
+    title: String,
     state: PlayerUiState,
     modifier: Modifier = Modifier,
 ) {
@@ -630,10 +636,27 @@ private fun PlayerBadge(
             StatusPill(text = quality, color = LumenColors.Accent)
         }
         Spacer(Modifier.width(8.dp))
-        ChannelLogo(channel = channel, container = 28.dp, textSize = 11.sp)
+        if (channel != null) {
+            ChannelLogo(channel = channel, container = 28.dp, textSize = 11.sp)
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(LumenShapes.Small)
+                    .background(LumenColors.Primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "L",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
         Spacer(Modifier.width(6.dp))
         Text(
-            text = channel.name,
+            text = title,
             color = LumenColors.TextLight,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
@@ -823,7 +846,7 @@ private fun PlayerBottomBar(
 ) {
     val iconSize = 44.dp
     val gap = if (isTv) 16.dp else 10.dp
-    Row(
+    Box(
         modifier = modifier
             .height(60.dp)
             .background(
@@ -831,11 +854,13 @@ private fun PlayerBottomBar(
                     colors = listOf(Color(0x00000000), Color(0xE6000000)),
                 ),
             )
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp)
             .testTag(TestTags.PLAYER_BOTTOM_BAR),
+        contentAlignment = Alignment.Center,
+    ) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         CanvasButton(
             contentDescription = stringResource(R.string.player_aspect),
@@ -901,6 +926,7 @@ private fun PlayerBottomBar(
         ) {
             PlaylistGlyph(tint = Color.White, modifier = Modifier.size(22.dp))
         }
+    }
     }
 }
 

@@ -272,4 +272,4 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private const val MIN_SPLASH_MS = 1_200L
+private const val MIN_SPLASH_MS = 2_000L

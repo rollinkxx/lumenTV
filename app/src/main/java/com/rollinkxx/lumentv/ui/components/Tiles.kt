@@ -216,12 +216,14 @@ fun ChannelLogo(
     container: Dp,
     textSize: TextUnit,
     modifier: Modifier = Modifier,
+    width: Dp = container,
 ) {
     val accent = avatarAccent(channel.name)
     var logoFailed by remember(channel.logo) { mutableStateOf(false) }
     Box(
         modifier = modifier
-            .size(container)
+            .width(width)
+            .height(container)
             .clip(LumenShapes.Medium)
             .background(accent.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
