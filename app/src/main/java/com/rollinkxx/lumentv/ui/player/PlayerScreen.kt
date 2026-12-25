@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -624,7 +625,8 @@ private fun PlayerBadge(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .clip(LumenShapes.Pill)
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = 0.68f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), LumenShapes.Pill)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         StatusPill(text = state.aspectLabel, color = LumenColors.Blue)
