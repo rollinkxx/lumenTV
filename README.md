@@ -34,9 +34,13 @@ atas dan bar bawah yang identik di kedua perangkat.
     tombol Buka kunci.
   - Daftar putar membuka drawer channel di dalam pemutar (330 dp di TV, layar penuh di HP)
     untuk pindah channel tanpa keluar dari pemutar.
-- Drawer daftar channel: header berisi logo, tombol kategori, cari, favorit, pengaturan,
-  daya 34 dp, dan jam digital; rel ikon 52 dp (cari, muat ulang, kategori, favorit,
-  pengaturan, info, keluar) dengan ikon 22 dp dan label 13 sp setinggi 40 dp; isi berupa pil
+- Drawer daftar channel: header dua baris berisi logo, judul, jam digital, lalu tombol
+  kategori, cari, favorit, pengaturan, dan daya 34 dp. Judul dan subjudul header memakai
+  teks pendek (misalnya "Daftar" dan "13,5 rb channel") sehingga tidak pernah terpotong
+  dengan elipsis pada 330, 360, 411, maupun 960 dp. Rel ikon 52 dp (cari, muat ulang,
+  kategori, favorit, pengaturan, info, keluar) menampilkan ikon 22 dp saja di TV; label
+  rel hanya dirender bila rel dilebarkan (`showLabels`), dan setiap ikon tetap punya
+  content description. Isi berupa pil
   kategori yang bisa digeser, toggle Acara live, grup favorit, chip server, banner edit
   favorit, lalu daftar channel dengan tarik untuk muat ulang, indikator memuat, dan teks
   error.
@@ -325,7 +329,9 @@ izinkan pemasangan dari sumber tidak dikenal.
   ingatan stream terakhir yang berhasil di DataStore, pesan gagal total beserta tombol coba
   lagi, badge "Jalan di perangkat ini" di beranda beserta penghapusannya lewat tombol player,
   chip kualitas aktif yang unik dan baris chip yang bisa digeser, tampilan splash, drawer
-  kanan di TV, serta bar atas dan bar bawah pemutar, dan pemutaran channel terverifikasi
+  kanan di TV tanpa label rel, header drawer yang tidak terpotong pada 330/360/411/960 dp
+  (dengan tepat satu node judul), bar atas dan bar bawah pemutar, serta pemutaran channel
+  terverifikasi
   dengan internet nyata yang sekaligus memeriksa penanda lokal. Test fungsional memakai media
   lokal `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 

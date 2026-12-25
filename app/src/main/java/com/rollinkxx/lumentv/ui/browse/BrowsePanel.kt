@@ -56,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rollinkxx.lumentv.R
@@ -73,6 +74,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+
+/**
+ * Short channel count for the 330/360 dp header: 2833 stays as is, 13562 becomes
+ * "13,5 rb channel" so the subtitle never needs an ellipsis.
+ */
+@Composable
+fun compactChannelCount(count: Int): String {
+    if (count < 1_000) return stringResource(R.string.channel_count, count)
+    val tenths = count / 100
+    val value = "${tenths / 10},${tenths % 10}"
+    return stringResource(R.string.browse_channel_count_compact, value)
+}
 
 /** Digital clock in the drawer header, refreshed once per second. */
 @Composable
@@ -155,6 +168,7 @@ fun BrowseHeader(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     showActions: Boolean = true,
+    subtitleSize: TextUnit = 10.sp,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -164,21 +178,21 @@ fun BrowseHeader(
                     onClick = onBack,
                     shape = LumenShapes.Circle,
                     color = Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.size(32.dp).testTag(TestTags.BACK_BUTTON),
+                    modifier = Modifier.size(30.dp).testTag(TestTags.BACK_BUTTON),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
                             tint = LumenColors.TextLight,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(17.dp),
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
             }
-            LumenLogo(size = 30.dp)
-            Spacer(Modifier.width(8.dp))
+            LumenLogo(size = 28.dp)
+            Spacer(Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -187,17 +201,23 @@ fun BrowseHeader(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(TestTags.BROWSE_TITLE),
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
                         color = LumenColors.TextSecondary,
-                        fontSize = 10.sp,
+                        fontSize = subtitleSize,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(TestTags.BROWSE_SUBTITLE),
                     )
                 }
             }
+            BrowseClock(modifier = Modifier.padding(start = 6.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (showActions) {
                 HeaderAction(
                     Icons.Filled.List,
@@ -235,14 +255,13 @@ fun BrowseHeader(
                 trailing()
             }
         }
-        Spacer(Modifier.height(4.dp))
-        BrowseClock()
     }
 }
 
 private data class RailItem(
     val icon: ImageVector,
     val labelRes: Int,
+    val descriptionRes: Int = labelRes,
     val onClick: () -> Unit,
 )
 
@@ -257,15 +276,26 @@ fun BrowseRail(
     onInfo: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    showLabels: Boolean = false,
 ) {
     val items = listOf(
-        RailItem(Icons.Filled.Search, R.string.rail_search, onSearch),
-        RailItem(Icons.Filled.Refresh, R.string.rail_reload, onReload),
-        RailItem(Icons.Filled.List, R.string.rail_categories, onCategories),
-        RailItem(Icons.Filled.Favorite, R.string.rail_favorites, onFavorites),
-        RailItem(Icons.Filled.Settings, R.string.rail_settings, onSettings),
-        RailItem(Icons.Filled.Info, R.string.rail_info, onInfo),
-        RailItem(Icons.Filled.ExitToApp, R.string.rail_exit, onExit),
+        RailItem(Icons.Filled.Search, R.string.rail_search, onClick = onSearch),
+        RailItem(
+            Icons.Filled.Refresh,
+            R.string.rail_reload_short,
+            R.string.rail_reload,
+            onClick = onReload,
+        ),
+        RailItem(Icons.Filled.List, R.string.rail_categories, onClick = onCategories),
+        RailItem(Icons.Filled.Favorite, R.string.rail_favorites, onClick = onFavorites),
+        RailItem(
+            Icons.Filled.Settings,
+            R.string.rail_settings_short,
+            R.string.rail_settings,
+            onClick = onSettings,
+        ),
+        RailItem(Icons.Filled.Info, R.string.rail_info, onClick = onInfo),
+        RailItem(Icons.Filled.ExitToApp, R.string.rail_exit, onClick = onExit),
     )
     Column(
         modifier = modifier
@@ -278,7 +308,10 @@ fun BrowseRail(
                 onClick = item.onClick,
                 shape = LumenShapes.Small,
                 color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth().height(40.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .testTag(TestTags.BROWSE_RAIL_ITEM),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -287,17 +320,19 @@ fun BrowseRail(
                 ) {
                     Icon(
                         imageVector = item.icon,
-                        contentDescription = stringResource(item.labelRes),
+                        contentDescription = stringResource(item.descriptionRes),
                         tint = LumenColors.TextLight,
                         modifier = Modifier.size(22.dp),
                     )
-                    Text(
-                        text = stringResource(item.labelRes),
-                        color = LumenColors.TextLight,
-                        fontSize = 9.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (showLabels) {
+                        Text(
+                            text = stringResource(item.labelRes),
+                            color = LumenColors.TextLight,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            modifier = Modifier.testTag(TestTags.BROWSE_RAIL_LABEL),
+                        )
+                    }
                 }
             }
         }
@@ -339,6 +374,7 @@ fun BrowsePanel(
     rowTag: String? = null,
     showRail: Boolean = isTv,
     showActions: Boolean = true,
+    subtitleSize: TextUnit = 10.sp,
     onBack: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     channelsLabel: String? = null,
@@ -389,6 +425,7 @@ fun BrowsePanel(
             onPower = onExit,
             onBack = onBack,
             showActions = showActions,
+            subtitleSize = subtitleSize,
             modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp),
             trailing = if (onClose != null) {
                 { HeaderAction(Icons.Filled.List, stringResource(R.string.browse_close), onClose) }
@@ -407,6 +444,7 @@ fun BrowsePanel(
                     onInfo = onInfo,
                     onExit = onExit,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    showLabels = false,
                 )
             }
             PullToRefreshBox(

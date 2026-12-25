@@ -74,6 +74,9 @@
     <string name="player_controls_hint">Ketuk layar atau tekan OK untuk menampilkan kontrol</string>
 
     <string name="browse_title">Daftar channel</string>
+    <string name="browse_title_short">Daftar</string>
+    <string name="browse_channel_count_compact">%1$s rb channel</string>
+    <string name="list_stats">%1$d channel · %2$d terverifikasi</string>
     <string name="browse_open">Buka daftar channel</string>
     <string name="browse_close">Tutup daftar</string>
     <string name="browse_loading">Memuat daftar…</string>
@@ -83,9 +86,11 @@
 
     <string name="rail_search">Cari</string>
     <string name="rail_reload">Muat ulang</string>
+    <string name="rail_reload_short">Muat</string>
     <string name="rail_categories">Kategori</string>
     <string name="rail_favorites">Favorit</string>
     <string name="rail_settings">Pengaturan</string>
+    <string name="rail_settings_short">Setelan</string>
     <string name="rail_info">Info</string>
     <string name="rail_exit">Keluar</string>
 

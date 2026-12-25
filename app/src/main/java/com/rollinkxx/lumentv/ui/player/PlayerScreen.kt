@@ -565,7 +565,7 @@ fun PlayerScreen(
             )
             BrowsePanel(
                 isTv = isTv,
-                title = stringResource(R.string.browse_title),
+                title = stringResource(R.string.browse_title_short),
                 subtitle = stringResource(R.string.player_playlist),
                 filter = playerFilter,
                 onFilter = { playerFilter = it },
@@ -686,7 +686,11 @@ private fun PlayerTopBar(
             .height(60.dp)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xE6000000), Color(0x00000000)),
+                    colors = listOf(
+                        Color(0xF2000000),
+                        Color(0xB3000000),
+                        Color(0x00000000),
+                    ),
                 ),
             )
             .padding(horizontal = 10.dp)
@@ -696,7 +700,7 @@ private fun PlayerTopBar(
         Surface(
             onClick = onBack,
             shape = LumenShapes.Circle,
-            color = Color.White.copy(alpha = 0.10f),
+            color = Color.Black.copy(alpha = 0.38f),
             modifier = Modifier
                 .size(40.dp)
                 .focusRequester(backFocus)
@@ -726,6 +730,7 @@ private fun PlayerTopBar(
         CanvasButton(
             contentDescription = stringResource(R.string.player_volume),
             onClick = onVolume,
+            background = Color.Black.copy(alpha = 0.38f),
         ) {
             VolumeGlyph(level = 1f, tint = Color.White, modifier = Modifier.size(22.dp))
         }
@@ -733,7 +738,7 @@ private fun PlayerTopBar(
         Surface(
             onClick = onQuality,
             shape = LumenShapes.Circle,
-            color = Color.White.copy(alpha = 0.10f),
+            color = Color.Black.copy(alpha = 0.38f),
             modifier = Modifier.size(40.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -751,6 +756,7 @@ private fun PlayerTopBar(
             CanvasButton(
                 contentDescription = stringResource(R.string.player_minimize),
                 onClick = onMinimize,
+                background = Color.Black.copy(alpha = 0.38f),
                 modifier = Modifier.testTag(TestTags.MINIMIZE_BUTTON),
             ) {
                 PipGlyph(tint = Color.White, modifier = Modifier.size(22.dp))
@@ -760,6 +766,7 @@ private fun PlayerTopBar(
         CanvasButton(
             contentDescription = stringResource(R.string.player_lock),
             onClick = onLock,
+            background = Color.Black.copy(alpha = 0.38f),
             modifier = Modifier.testTag(TestTags.PLAYER_LOCK),
         ) {
             LockGlyph(tint = Color.White, modifier = Modifier.size(22.dp))
@@ -851,7 +858,11 @@ private fun PlayerBottomBar(
             .height(60.dp)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0x00000000), Color(0xE6000000)),
+                    colors = listOf(
+                        Color(0x00000000),
+                        Color(0xB3000000),
+                        Color(0xF2000000),
+                    ),
                 ),
             )
             .testTag(TestTags.PLAYER_BOTTOM_BAR),
@@ -866,19 +877,19 @@ private fun PlayerBottomBar(
             contentDescription = stringResource(R.string.player_aspect),
             onClick = onAspect,
             size = iconSize,
-            background = Color.Transparent,
+            background = Color.Black.copy(alpha = 0.32f),
         ) {
-            AspectGlyph(tint = Color.White, modifier = Modifier.size(24.dp))
+            AspectGlyph(tint = Color.White, modifier = Modifier.size(26.dp))
         }
         CanvasButton(
             contentDescription = stringResource(R.string.player_previous_channel),
             onClick = onPrevious,
             size = iconSize,
-            background = Color.Transparent,
+            background = Color.Black.copy(alpha = 0.32f),
         ) {
             SkipGlyph(
                 tint = if (state.hasPrevious) Color.White else Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(26.dp),
                 forward = false,
             )
         }
@@ -900,12 +911,12 @@ private fun PlayerBottomBar(
             contentDescription = stringResource(R.string.player_next_channel),
             onClick = onNext,
             size = iconSize,
-            background = Color.Transparent,
+            background = Color.Black.copy(alpha = 0.32f),
             modifier = Modifier.testTag(TestTags.PLAYER_NEXT_CHANNEL),
         ) {
             SkipGlyph(
                 tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(26.dp),
                 forward = true,
             )
         }
@@ -913,18 +924,18 @@ private fun PlayerBottomBar(
             contentDescription = stringResource(R.string.player_fullscreen),
             onClick = onFullscreen,
             size = iconSize,
-            background = Color.Transparent,
+            background = Color.Black.copy(alpha = 0.32f),
         ) {
-            FullscreenGlyph(tint = Color.White, modifier = Modifier.size(24.dp))
+            FullscreenGlyph(tint = Color.White, modifier = Modifier.size(26.dp))
         }
         CanvasButton(
             contentDescription = stringResource(R.string.player_playlist),
             onClick = onPlaylist,
             size = iconSize,
-            background = Color.White.copy(alpha = 0.10f),
+            background = Color.Black.copy(alpha = 0.32f),
             modifier = Modifier.testTag(TestTags.PLAYER_PLAYLIST),
         ) {
-            PlaylistGlyph(tint = Color.White, modifier = Modifier.size(22.dp))
+            PlaylistGlyph(tint = Color.White, modifier = Modifier.size(24.dp))
         }
     }
     }

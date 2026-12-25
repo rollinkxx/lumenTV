@@ -45,4 +45,8 @@ object TestTags {
     const val PLAYER_UNLOCK = "player_unlock"
     const val PLAYER_PLAYLIST = "player_playlist"
     const val PLAYER_NEXT_CHANNEL = "player_next_channel"
+    const val BROWSE_TITLE = "browse_title"
+    const val BROWSE_SUBTITLE = "browse_subtitle"
+    const val BROWSE_RAIL_ITEM = "browse_rail_item"
+    const val BROWSE_RAIL_LABEL = "browse_rail_label"
 }

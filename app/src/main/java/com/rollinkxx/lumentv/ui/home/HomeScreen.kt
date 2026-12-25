@@ -53,6 +53,7 @@ import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.browse.BrowsePanel
+import com.rollinkxx.lumentv.ui.browse.compactChannelCount
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.components.CategoryTile
 import com.rollinkxx.lumentv.ui.components.ChannelCard
@@ -134,13 +135,8 @@ fun HomeScreen(
             if (isTv && drawerOpen) {
                 BrowsePanel(
                     isTv = true,
-                    title = stringResource(R.string.browse_title),
-                    subtitle = stringResource(
-                        R.string.home_hero_stats,
-                        state.totalChannels,
-                        state.verifiedChannels,
-                        state.geoChannels,
-                    ),
+                    title = stringResource(R.string.browse_title_short),
+                    subtitle = compactChannelCount(state.totalChannels),
                     filter = state.filter,
                     onFilter = viewModel::setFilter,
                     channels = state.pool,
@@ -228,12 +224,8 @@ private fun HomeContent(
             BrowsePanel(
                 isTv = false,
                 title = stringResource(R.string.browse_title),
-                subtitle = stringResource(
-                    R.string.home_hero_stats,
-                    state.totalChannels,
-                    state.verifiedChannels,
-                    state.geoChannels,
-                ),
+                subtitle = compactChannelCount(state.totalChannels),
+                subtitleSize = 9.sp,
                 filter = state.filter,
                 onFilter = viewModel::setFilter,
                 channels = state.featured,

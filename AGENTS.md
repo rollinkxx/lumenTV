@@ -95,6 +95,23 @@ Aturan tetap dari pemilik repo:
   `https://api.github.com/repos/rollinkxx/lumenTV/releases/latest`), konfirmasi keluar, dan
   pembaruan tersedia. Tombol Back di route `home` membuka konfirmasi keluar; route lain
   memakai popBackStack biasa.
+- Header drawer 2.0.0 memakai dua baris: baris 1 logo + judul + jam, baris 2 tombol aksi
+  34 dp. `BrowseHeader` menandai judul dengan `BROWSE_TITLE` dan subjudul dengan
+  `BROWSE_SUBTITLE`; `BrowseRail` menandai tiap item dengan `BROWSE_RAIL_ITEM` dan hanya
+  merender label bila `showLabels = true` (default false, jadi rel TV hanya ikon 22 dp dengan
+  content description). Angka panjang diringkas oleh `compactChannelCount` ("13,5 rb
+  channel"); subjudul daftar HP memakai `list_stats` pada 9 sp. `BrowseHeaderLayoutTest`
+  merender header pada 330, 360, 411, dan 960 dp serta memastikan `hasVisualOverflow` false
+  untuk judul dan subjudul, jumlah node `BROWSE_TITLE` tepat satu, teksnya persis nama
+  kategori, dan rel tanpa label. Di artifact run 51771387816 judul daftar HP terbaca "Umum"
+  (satu teks), jadi laporan "Uumum" tidak bisa direproduksi; test baru mengunci teks persis
+  dan jumlah node.
+- `run-instrumented-tests.sh` (AVD HP saja) memeriksa fokus jendela dengan membuka Settings
+  sebelum test. Bila `mCurrentFocus` tidak berpindah (logcat: "Unknown focus tokens, dropping
+  reportFocusChanged" setelah ANR launcher saat boot), emulator di-reboot sekali lalu probe
+  diulang; hasilnya dicatat di `artifacts/focus-phone.log`. Pada run 51771387816 probe
+  melaporkan `focus=stuck`, reboot berhasil, dan semua screenshot lolos.
+
 - Lint menolak `java.time` (`DateTimeFormatter`, `LocalTime`) karena minSdk 24; jam digital
   memakai `SimpleDateFormat` + `Date`.
 

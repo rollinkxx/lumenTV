@@ -162,24 +162,19 @@ fun SkipGlyph(tint: Color, modifier: Modifier = Modifier, forward: Boolean) {
 @Composable
 fun AspectGlyph(tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val stroke = size.minDimension * 0.08f
+        val stroke = size.minDimension * 0.075f
+        // Outer 16:9 frame with the inner 4:3 frame it can be fitted to.
         drawRect(
             color = tint,
-            topLeft = Offset(size.width * 0.1f, size.height * 0.26f),
-            size = Size(size.width * 0.8f, size.height * 0.48f),
+            topLeft = Offset(size.width * 0.08f, size.height * 0.24f),
+            size = Size(size.width * 0.84f, size.height * 0.52f),
             style = Stroke(width = stroke),
         )
-        drawLine(
+        drawRect(
             color = tint,
-            start = Offset(size.width * 0.34f, size.height * 0.36f),
-            end = Offset(size.width * 0.34f, size.height * 0.64f),
-            strokeWidth = stroke,
-        )
-        drawLine(
-            color = tint,
-            start = Offset(size.width * 0.66f, size.height * 0.36f),
-            end = Offset(size.width * 0.66f, size.height * 0.64f),
-            strokeWidth = stroke,
+            topLeft = Offset(size.width * 0.24f, size.height * 0.34f),
+            size = Size(size.width * 0.52f, size.height * 0.32f),
+            style = Stroke(width = stroke * 0.75f),
         )
     }
 }

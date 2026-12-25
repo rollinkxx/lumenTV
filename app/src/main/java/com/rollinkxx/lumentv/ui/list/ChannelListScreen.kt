@@ -32,6 +32,7 @@ import com.rollinkxx.lumentv.core.TestTags
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.browse.BrowseActions
 import com.rollinkxx.lumentv.ui.browse.BrowsePanel
+import com.rollinkxx.lumentv.ui.browse.compactChannelCount
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.components.LumenLogo
 import com.rollinkxx.lumentv.ui.components.StatusPill
@@ -55,11 +56,17 @@ fun ChannelListScreen(
             else -> stringResource(R.string.app_name)
         }
     }
-    val subtitle = stringResource(
+    val heroSubtitle = stringResource(
         R.string.home_hero_stats,
         state.channels.size,
         state.channels.count { it.isVerified },
         state.channels.count { it.isGeo },
+    )
+    val compactSubtitle = compactChannelCount(state.totalCount)
+    val listSubtitle = stringResource(
+        R.string.list_stats,
+        state.channels.size,
+        state.channels.count { it.isVerified },
     )
     val showClearHistory = viewModel.source == ListSource.History && state.channels.isNotEmpty()
 
@@ -99,7 +106,7 @@ fun ChannelListScreen(
                             maxLines = 1,
                         )
                     }
-                    StatusPill(text = subtitle, color = LumenColors.Accent, fontSize = 11.sp)
+                    StatusPill(text = heroSubtitle, color = LumenColors.Accent, fontSize = 11.sp)
                     Text(
                         text = stringResource(R.string.tv_hint),
                         color = LumenColors.TextSecondary,
@@ -114,7 +121,7 @@ fun ChannelListScreen(
                 BrowsePanel(
                     isTv = true,
                     title = screenTitle,
-                    subtitle = subtitle,
+                    subtitle = compactSubtitle,
                     filter = state.filter,
                     onFilter = viewModel::setFilter,
                     channels = state.channels,
@@ -148,7 +155,8 @@ fun ChannelListScreen(
             BrowsePanel(
                 isTv = false,
                 title = screenTitle,
-                subtitle = subtitle,
+                subtitle = listSubtitle,
+                subtitleSize = 9.sp,
                 filter = state.filter,
                 onFilter = viewModel::setFilter,
                 channels = state.channels,
