@@ -185,6 +185,11 @@ class LayoutEvidenceTest {
                 composeRule.onAllNodesWithTag(TestTags.HOME_CHANNEL)
                     .fetchSemanticsNodes().isNotEmpty()
             }
+            // The preselected row is the first channel with feed variants, which can
+            // sit below the fold on a 540 dp tall TV screen.
+            composeRule.onNodeWithTag(TestTags.HOME_DRAWER_LIST).performScrollToNode(
+                hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
+            )
             val root = composeRule.onRoot().getUnclippedBoundsInRoot()
             val drawer = composeRule.onNodeWithTag(TestTags.HOME_DRAWER)
                 .getUnclippedBoundsInRoot()
@@ -238,6 +243,9 @@ class LayoutEvidenceTest {
                 composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL_ACTIVE)
                     .fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.onNodeWithTag(TestTags.HOME_DRAWER_LIST).performScrollToNode(
+                hasTestTag(TestTags.HOME_CHANNEL) and isSelected(),
+            )
             val active = composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL_ACTIVE)
                 .fetchSemanticsNodes().size
             val inactive = composeRule.onAllNodesWithTag(TestTags.VARIANT_PILL)

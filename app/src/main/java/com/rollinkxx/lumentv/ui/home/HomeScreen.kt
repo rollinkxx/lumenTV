@@ -152,6 +152,8 @@ fun HomeScreen(
                     onCountry = onOpenCountryPicker,
                     showReloadFooter = false,
                     initialFocusRequester = drawerFocus,
+                    listTag = TestTags.HOME_DRAWER_LIST,
+                    rowTag = TestTags.HOME_CHANNEL,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .floatingDrawer()

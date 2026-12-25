@@ -36,6 +36,7 @@ object TestTags {
     const val PLAYER_STREAM_CHIP = "player_stream_chip"
     const val PLAYER_STREAM_CHIP_ACTIVE = "player_stream_chip_active"
     const val HOME_DRAWER = "home_drawer"
+    const val HOME_DRAWER_LIST = "home_drawer_list"
     const val DRAWER_CLOSE = "drawer_close"
     const val SPLASH = "splash"
     const val PLAYER_TOP_BAR = "player_top_bar"
