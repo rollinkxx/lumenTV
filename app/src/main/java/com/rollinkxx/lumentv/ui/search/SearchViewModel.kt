@@ -48,7 +48,9 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             container.playbackMemory.deviceVerifications().collect { verifications ->
-                _state.update { it.copy(deviceVerified = verifications.channelIds) }
+                val channelIds = verifications.channelIds
+                if (channelIds == _state.value.deviceVerified) return@collect
+                _state.update { it.copy(deviceVerified = channelIds) }
                 refreshResults()
             }
         }

@@ -43,6 +43,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private var catalog: ChannelCatalog? = null
     private var loadStartedAtNanos = System.nanoTime()
+    private var lastFeaturedFilter: ChannelFilter? = null
+    private var lastFeaturedDeviceVerified: Set<String>? = null
 
     init {
         load()
@@ -58,7 +60,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             container.playbackMemory.deviceVerifications().collect { verifications ->
-                _state.update { it.copy(deviceVerified = verifications.channelIds) }
+                val channelIds = verifications.channelIds
+                if (channelIds == _state.value.deviceVerified) return@collect
+                _state.update { it.copy(deviceVerified = channelIds) }
                 refreshFeatured()
             }
         }
@@ -66,6 +70,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun load() {
         loadStartedAtNanos = System.nanoTime()
+        lastFeaturedFilter = null
+        lastFeaturedDeviceVerified = null
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, hasError = false) }
             runCatching { container.channelRepository.catalog() }
@@ -101,6 +107,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val loaded = catalog ?: return
         val filter = _state.value.filter
         val deviceVerified = _state.value.deviceVerified
+        if (filter == lastFeaturedFilter && deviceVerified == lastFeaturedDeviceVerified) return
+        lastFeaturedFilter = filter
+        lastFeaturedDeviceVerified = deviceVerified
         val startedAtNanos = System.nanoTime()
         viewModelScope.launch {
             val (featured, count, indonesia) = withContext(Dispatchers.Default) {
