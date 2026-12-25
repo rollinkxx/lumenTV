@@ -133,6 +133,8 @@ fun ChannelRow(
                         streaming = streaming,
                         hasFailed = hasFailed,
                         isDeviceVerified = isDeviceVerified,
+                        isGeo = channel.isGeo,
+                        country = channel.country,
                         isFavorite = isFavorite,
                         editMode = editMode,
                         onRemove = onRemove,
@@ -170,6 +172,8 @@ private fun RowMarkers(
     streaming: Boolean,
     hasFailed: Boolean,
     isDeviceVerified: Boolean,
+    isGeo: Boolean,
+    country: String?,
     isFavorite: Boolean,
     editMode: Boolean,
     onRemove: (() -> Unit)?,
@@ -191,6 +195,13 @@ private fun RowMarkers(
         DeviceBadge(
             compact = true,
             modifier = Modifier.testTag(TestTags.DEVICE_BADGE),
+        )
+        Spacer(Modifier.width(6.dp))
+    }
+    if (isGeo) {
+        GeoBadge(
+            country = country,
+            modifier = Modifier.testTag(TestTags.GEO_BADGE),
         )
         Spacer(Modifier.width(6.dp))
     }

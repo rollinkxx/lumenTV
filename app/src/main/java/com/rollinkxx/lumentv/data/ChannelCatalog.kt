@@ -11,6 +11,14 @@ class ChannelCatalog(
 ) {
     private val byId: Map<String, Channel> = channels.associateBy { it.id }
 
+    /** Maps a pre-2.2.0 source id to the merged channel that now owns it. */
+    private val canonicalIds: Map<String, String> = buildMap {
+        for (channel in channels) {
+            put(channel.id, channel.id)
+            for (legacyId in channel.legacyIds) putIfAbsent(legacyId, channel.id)
+        }
+    }
+
     private val byCategory: Map<String, List<Channel>> = buildMap<String, MutableList<Channel>> {
         for (channel in channels) {
             val keys = channel.categories.ifEmpty { listOf(OTHER_CATEGORY) }
@@ -30,7 +38,7 @@ class ChannelCatalog(
     private val categoryNames: Map<String, String> = categories.associate { it.id to it.name }
     private val countryNames: Map<String, String> = countries.associate { it.code to it.name }
 
-    fun channel(id: String): Channel? = byId[id]
+    fun channel(id: String): Channel? = byId[canonicalIds[id] ?: id]
 
     fun inCategory(categoryId: String): List<Channel> = byCategory[categoryId].orEmpty()
 
@@ -41,9 +49,12 @@ class ChannelCatalog(
 
     fun countryName(code: String): String = countryNames[code] ?: code
 
-    fun channelsForIds(ids: Set<String>): List<Channel> = channels.filter { it.id in ids }
+    fun channelsForIds(ids: Set<String>): List<Channel> {
+        val resolved = ids.mapNotNullTo(mutableSetOf()) { canonicalIds[it] ?: it }
+        return channels.filter { it.id in resolved }
+    }
 
-    fun channelsInOrder(ids: List<String>): List<Channel> = ids.mapNotNull { byId[it] }
+    fun channelsInOrder(ids: List<String>): List<Channel> = ids.mapNotNull { channel(it) }
 
     val verifiedChannels: List<Channel> by lazy { channels.filter { it.isVerified } }
     val visibleChannels: List<Channel> by lazy { channels.filter { it.isVisible } }
