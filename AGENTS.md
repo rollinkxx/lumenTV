@@ -21,7 +21,7 @@ Peta direktori:
 | `.github/workflows/stream-health.yml` | probe 4 shard mingguan/manual, artifact health |
 | `app/src/main/java/com/rollinkxx/lumentv/data` | pembacaan katalog, indeks kategori/negara, favorit dan riwayat |
 | `app/src/main/java/com/rollinkxx/lumentv/ui` | layar Compose: home, list, search, player, komponen |
-| `app/src/test` | unit test JVM, termasuk validasi aset katalog asli |
+| `app/src/test` | unit test JVM, termasuk validasi aset katalog asli dan penanda verifikasi lokal |
 | `app/src/androidTest` | instrumented test HLS lokal + `RealStreamPlaybackTest` dengan internet nyata |
 | `tools/fetch_channels.py` | regenerate katalog, deterministik |
 | `tools/render_brand_assets.py` | generate ikon adaptive, PNG legacy, banner TV |
@@ -140,6 +140,50 @@ Aturan tetap dari pemilik repo:
   membuat video hitam. Latar hitam hanya dari shutter `PlayerView` dan window activity. Overlay disembunyikan
   sebelum masuk PiP; lifecycle start/stop pindah ke activity, stop ditunda 600 ms dan
   dibatalkan bila PiP aktif, lalu `onDestroy` melepas player.
+- Verifikasi lokal perangkat (v1.3.2, versionCode 6): `PlaybackMemory` menyimpan penanda di
+  DataStore `lumentv_playback` pada key `device_verified_channels` sebagai JSON array
+  `{channelId, streamUrl, verifiedAt}`. `DeviceVerificationRecorder` hanya memanggil tulis
+  setelah 5.000 ms sejak STATE_READY dan hanya bila state masih `isReady` tanpa failure;
+  recorder dibatalkan saat stop, error, ganti stream, retry, atau pindah stream. Playback
+  langsung tanpa channel id tidak pernah membuat penanda.
+- UI penanda lokal: `DeviceBadge` ber-tag `device_badge` (teks "Jalan di perangkat ini",
+  warna Lime) tampil sebagai status utama; badge verified/geo tetap dirender di bawahnya.
+  `ChannelFilters.apply` menerima `deviceVerified` sehingga channel berpenanda tetap muncul
+  di filter Terverifikasi/Indonesia walau probe bilang dead. Urutan lokal-di-depan dipakai
+  di section Indonesia, daftar channel (kecuali filter Semua), dan daftar pilihan; home
+  memakai `HomeUiState.deviceVerified`, list memakai `ChannelListUiState.deviceVerified`,
+  search memakai `SearchUiState.deviceVerified`.
+- Penghapusan penanda memakai tombol "Lupakan status perangkat" (`player_forget_verification`,
+  singkat "Lupakan" di HP) di baris kedua top bar player, tag
+  `forget_device_verification`, jadi terjangkau D-pad tanpa long-press.
+- Top bar player v1.3.2: baris tombol Kembali/Favorit/Perkecil di atas, judul channel di
+  bawahnya dengan `maxLines = 2` dan ellipsis serta lebar 62% (TV) / 94% (HP), scrim gradien
+  `0xE6000000` di belakangnya. Chip kualitas aktif terisi Gold dan satu-satunya elemen
+  berteks "Sedang diputar"; tag `player_stream_chip_active` dan `player_stream_chip`, baris
+  `player_stream_row` bisa digeser.
+- Baris pil Semua/Favorit/Riwayat di hero memakai fade 28 dp di tepi kanan (tag
+  `home_actions_fade`) yang hanya tampil saat `ScrollState.canScrollForward` lewat
+  `derivedStateOf`, plus spacer 28 dp supaya pil terakhir tidak tertutup fade. Overlay fade
+  wajib memakai `matchParentSize`; versi pertama memakai `fillMaxHeight` langsung sehingga
+  Box meminta tinggi layar penuh, hero memanjang, dan grid channel terdorong keluar layar
+  (test AppFlowTest menggantung di `performScrollToNode`). `AppFlowTest`
+  `homeHeroLeavesRoomForTheChannelGrid` sekarang mengunci tinggi hero < 60% dan grid > 20%
+  tinggi root.
+- Batas waktu test instrumented: `RealStreamPlaybackTest` memakai `@Test(timeout = 60_000)`,
+  batas total 45 detik, maksimal 4 channel, dan berhenti setelah satu channel siap serta
+  berpenanda; test lain memakai `@Test(timeout)` 90-180 detik. `.github/workflows/emulator.yml`
+  memberi step test `timeout-minutes: 30`, skrip runner membungkus
+  `connectedDebugAndroidTest` dengan `timeout 1500`, dan logcat dibersihkan sebelum test agar
+  artifact menunjukkan test terakhir yang dimulai saat terjadi hang.
+- Bukti screenshot bersih: `run-instrumented-tests.sh` menyimpan nilai
+  `hide_error_dialogs`/`anr_show_background`, menyetel 1/0 sebelum test, dan memulihkannya lewat
+  `trap ... EXIT` (dicatat di `artifacts/display-settings-<device>.log`). `ScreenshotSupport`
+  memeriksa `dumpsys window`: dialog "Application Not Responding"/"has stopped" ditutup dengan
+  BACK, `CLOSE_SYSTEM_DIALOGS`, lalu ENTER, fokus harus `com.rollinkxx.lumentv` (kecuali
+  screenshot PiP 08/09/10 yang memakai `requireAppFocus = false`), maksimal tiga percobaan
+  dengan jeda 2 detik; bila tetap kotor, frame disimpan sebagai `<name>-dirty` dan test gagal.
+  Log `LumenEvidence` mencatat percobaan dan fokus tiap screenshot. Screenshot launch setelah
+  test juga menunggu fokus aplikasi sebelum `screencap`.
 - `VideoVisibility` di androidTest mengambil screenshot lalu menyampel 5x5 piksel di
   tengah layar dan gagal bila semuanya hitam pekat, sehingga overlay opaque yang menutupi
   video tertangkap otomatis. Sampel diulang sampai 4 detik karena frame pertama setelah

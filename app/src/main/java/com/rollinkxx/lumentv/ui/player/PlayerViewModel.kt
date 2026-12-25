@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.PlayerView
 import com.rollinkxx.lumentv.AppContainer
+import com.rollinkxx.lumentv.data.DeviceVerificationRecorder
 import com.rollinkxx.lumentv.data.StreamPlaylist
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.data.model.StreamSource
@@ -42,6 +43,7 @@ data class PlayerUiState(
     val isPlaying: Boolean = false,
     val isReady: Boolean = false,
     val isFavorite: Boolean = false,
+    val isDeviceVerified: Boolean = false,
     val isTryingNextStream: Boolean = false,
     val failure: PlayerFailure? = null,
 )
@@ -62,6 +64,18 @@ class PlayerViewModel(
     private var playerView: PlayerView? = null
     private var bufferingWatchdog: Job? = null
 
+    private val verificationRecorder = DeviceVerificationRecorder(
+        scope = viewModelScope,
+        isStillPlaying = {
+            val current = _state.value
+            current.isReady && current.failure == null
+        },
+        onVerified = { verification ->
+            container.playbackMemory.markDeviceVerified(verification)
+            _state.update { it.copy(isDeviceVerified = true) }
+        },
+    )
+
     init {
         viewModelScope.launch {
             container.library.favorites.collect { favorites ->
@@ -69,10 +83,26 @@ class PlayerViewModel(
                 _state.update { it.copy(isFavorite = channelId != null && channelId in favorites) }
             }
         }
+        viewModelScope.launch {
+            container.playbackMemory.deviceVerifications().collect { verifications ->
+                val channelId = _state.value.channel?.id
+                _state.update {
+                    it.copy(isDeviceVerified = channelId != null && verifications.contains(channelId))
+                }
+            }
+        }
     }
 
     fun toggleFavorite() {
         _state.value.channel?.id?.let { container.library.toggleFavorite(it) }
+    }
+
+    fun forgetDeviceVerification() {
+        val channelId = _state.value.channel?.id ?: return
+        viewModelScope.launch {
+            container.playbackMemory.forgetDeviceVerified(channelId)
+            _state.update { it.copy(isDeviceVerified = false) }
+        }
     }
 
     private val listener = object : Player.Listener {
@@ -93,6 +123,11 @@ class PlayerViewModel(
                 if (key != null && stream != null) {
                     viewModelScope.launch {
                         container.playbackMemory.remember(key, stream.url)
+                    }
+                    // Only a channel-backed stream can own a local proof, and only
+                    // after it keeps playing without errors.
+                    current.channel?.let { channel ->
+                        verificationRecorder.playbackReady(channel.id, stream.url)
                     }
                 }
             } else if (buffering) {
@@ -151,6 +186,7 @@ class PlayerViewModel(
 
     fun onHostStop() {
         cancelWatchdog()
+        verificationRecorder.cancel()
         // Keep the view binding: the host activity owns the PlayerView and reattaches
         // it when playback starts again.
         playerView?.player = null
@@ -160,6 +196,7 @@ class PlayerViewModel(
     }
 
     fun retry() {
+        verificationRecorder.cancel()
         val current = _state.value
         if (current.streams.isEmpty()) {
             _state.update { it.copy(failure = null) }
@@ -173,6 +210,7 @@ class PlayerViewModel(
     }
 
     fun selectStream(index: Int) {
+        verificationRecorder.cancel()
         val current = _state.value
         if (index !in current.streams.indices) return
         _state.update {
@@ -215,6 +253,9 @@ class PlayerViewModel(
             }
             val key = playbackKey(channel, directTitle)
             val remembered = key?.let { runCatching { container.playbackMemory.lastStream(it) }.getOrNull() }
+            val deviceVerified = channel?.id?.let { id ->
+                runCatching { container.playbackMemory.isDeviceVerified(id) }.getOrDefault(false)
+            } ?: false
             val streams = if (remembered != null) {
                 val index = baseStreams.indexOfFirst { it.url == remembered }
                 if (index > 0) {
@@ -233,6 +274,7 @@ class PlayerViewModel(
                     title = channel?.name ?: directTitle.orEmpty(),
                     currentStreamIndex = 0,
                     isFavorite = channel?.id?.let { container.library.favorites.value.contains(it) } ?: false,
+                    isDeviceVerified = deviceVerified,
                     failure = null,
                     isTryingNextStream = false,
                 )
@@ -242,6 +284,7 @@ class PlayerViewModel(
     }
 
     private fun startPlayer(stream: StreamSource) {
+        verificationRecorder.cancel()
         val currentPlayer = player ?: ExoPlayer.Builder(container.appContext).build().also { built ->
             built.addListener(listener)
             playerView?.player = built
@@ -275,6 +318,7 @@ class PlayerViewModel(
     private fun handleStreamFailure() {
         if (_state.value.failure != null) return
         cancelWatchdog()
+        verificationRecorder.cancel()
         val current = _state.value
         val next = StreamPlaylist.nextIndex(current.currentStreamIndex, current.streams.size)
         if (next != null) {

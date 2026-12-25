@@ -7,12 +7,14 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,12 +56,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.core.TestTags
+import com.rollinkxx.lumentv.data.model.StreamSource
 import com.rollinkxx.lumentv.ui.components.ActionButton
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 import kotlin.math.roundToInt
@@ -228,184 +234,83 @@ fun PlayerScreen(
             )
 
             AnimatedVisibility(
-            visible = controlsVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0x99000000),
-                                Color.Transparent,
-                                Color(0x99000000),
-                            ),
-                        ),
-                    )
-                    .safeDrawingPadding()
-                    .testTag(TestTags.PLAYER_CONTROLS),
+                visible = controlsVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopStart)
+                        .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color(0xCC000000), Color.Transparent),
+                                colors = listOf(
+                                    Color(0x99000000),
+                                    Color.Transparent,
+                                    Color(0x99000000),
+                                ),
                             ),
                         )
-                        .padding(if (isTv) 24.dp else 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .safeDrawingPadding()
+                        .testTag(TestTags.PLAYER_CONTROLS),
                 ) {
-                    ActionButton(
+                    PlayerTopBar(
+                        state = state,
                         isTv = isTv,
-                        onClick = onClose,
-                        modifier = Modifier
-                            .focusRequester(backFocus)
-                            .testTag(TestTags.BACK_BUTTON),
-                    ) {
-                        Text(text = stringResource(R.string.back))
-                    }
-                    if (state.channel != null) {
-                        Spacer(Modifier.width(8.dp))
-                        ActionButton(
-                            isTv = isTv,
-                            onClick = viewModel::toggleFavorite,
-                            modifier = Modifier.testTag(TestTags.FAVORITE_BUTTON),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    when {
-                                        isTv && state.isFavorite -> R.string.favorite_remove
-                                        isTv -> R.string.favorite_add
-                                        state.isFavorite -> R.string.player_unfavorite_short
-                                        else -> R.string.player_favorite_short
-                                    },
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = state.title.ifBlank {
-                                stringResource(R.string.player_unknown_channel)
+                        backFocus = backFocus,
+                        onClose = onClose,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onForgetVerification = viewModel::forgetDeviceVerification,
+                        onMinimize = onMinimize,
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+
+                    if (isTv) {
+                        VerticalLevelSlider(
+                            description = stringResource(R.string.player_brightness),
+                            value = brightness,
+                            onChange = { changeBrightness(it) },
+                            isTv = true,
+                            trackHeight = if (portrait) 118 else 150,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 32.dp)
+                                .testTag(TestTags.BRIGHTNESS_SLIDER),
+                            glyph = { tint ->
+                                BrightnessGlyph(tint = tint, modifier = Modifier.fillMaxSize())
                             },
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (state.streams.size > 1) {
-                            Text(
-                                text = stringResource(
-                                    R.string.player_stream_position,
-                                    state.currentStreamIndex + 1,
-                                    state.streams.size,
-                                ),
-                                color = LumenColors.TextSecondary,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                }
 
-                if (isTv) {
-                    VerticalLevelSlider(
-                        description = stringResource(R.string.player_brightness),
-                        value = brightness,
-                        onChange = { changeBrightness(it) },
-                        isTv = true,
-                        trackHeight = if (portrait) 118 else 150,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 32.dp)
-                            .testTag(TestTags.BRIGHTNESS_SLIDER),
-                        glyph = { tint ->
-                            BrightnessGlyph(tint = tint, modifier = Modifier.fillMaxSize())
-                        },
-                    )
-
-                    VerticalLevelSlider(
-                        description = stringResource(R.string.player_volume),
-                        value = volumeIndex.toFloat() / maxVolume,
-                        onChange = { changeVolume(it) },
-                        isTv = true,
-                        trackHeight = if (portrait) 118 else 150,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 32.dp)
-                            .testTag(TestTags.VOLUME_SLIDER),
-                        glyph = { tint ->
-                            VolumeGlyph(
-                                level = volumeIndex.toFloat() / maxVolume,
-                                tint = tint,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        },
-                    )
-                }
-
-                if (onMinimize != null) {
-                    ActionButton(
-                        isTv = isTv,
-                        onClick = onMinimize,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(
-                                top = if (isTv) 78.dp else 58.dp,
-                                end = if (isTv) 32.dp else 20.dp,
-                            )
-                            .testTag(TestTags.MINIMIZE_BUTTON),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            MinimizeGlyph(
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.player_minimize))
-                        }
-                    }
-                }
-
-                if (state.streams.isNotEmpty()) {
-                    LazyRow(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color(0xCC000000)),
-                                ),
-                            )
-                            .padding(if (isTv) 24.dp else 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        itemsIndexed(state.streams) { index, stream ->
-                            val label = stream.quality
-                                ?: stringResource(R.string.player_stream_n, index + 1)
-                            ActionButton(
-                                isTv = isTv,
-                                onClick = { viewModel.selectStream(index) },
-                            ) {
-                                Text(
-                                    text = if (index == state.currentStreamIndex) {
-                                        stringResource(R.string.player_stream_current, label)
-                                    } else {
-                                        label
-                                    },
+                        VerticalLevelSlider(
+                            description = stringResource(R.string.player_volume),
+                            value = volumeIndex.toFloat() / maxVolume,
+                            onChange = { changeVolume(it) },
+                            isTv = true,
+                            trackHeight = if (portrait) 118 else 150,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 32.dp)
+                                .testTag(TestTags.VOLUME_SLIDER),
+                            glyph = { tint ->
+                                VolumeGlyph(
+                                    level = volumeIndex.toFloat() / maxVolume,
+                                    tint = tint,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
-                            }
-                        }
+                            },
+                        )
+                    }
+
+                    if (state.streams.isNotEmpty()) {
+                        StreamQualityRow(
+                            streams = state.streams,
+                            currentIndex = state.currentStreamIndex,
+                            isTv = isTv,
+                            onSelect = viewModel::selectStream,
+                            modifier = Modifier.align(Alignment.BottomStart),
+                        )
                     }
                 }
-            }
             }
         }
 
@@ -433,8 +338,8 @@ fun PlayerScreen(
                 color = Color(0xCC141C2E),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = if (isTv) 88.dp else 64.dp)
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (isTv) 116.dp else 96.dp)
                     .testTag(TestTags.PLAYER_TRYING_STREAM),
             ) {
                 Row(
@@ -520,6 +425,216 @@ fun PlayerScreen(
                         Text(text = stringResource(R.string.back))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerTopBar(
+    state: PlayerUiState,
+    isTv: Boolean,
+    backFocus: FocusRequester,
+    onClose: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onForgetVerification: () -> Unit,
+    onMinimize: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xE6000000), Color(0x00000000)),
+                ),
+            )
+            .padding(
+                start = if (isTv) 24.dp else 12.dp,
+                end = if (isTv) 24.dp else 12.dp,
+                top = if (isTv) 18.dp else 10.dp,
+                bottom = 20.dp,
+            ),
+    ) {
+        // Buttons sit above the title so neither collides with the broadcast
+        // watermark, the back button, or the favourite action.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ActionButton(
+                isTv = isTv,
+                onClick = onClose,
+                modifier = Modifier
+                    .focusRequester(backFocus)
+                    .testTag(TestTags.BACK_BUTTON),
+            ) {
+                Text(text = stringResource(R.string.back))
+            }
+            if (state.channel != null) {
+                ActionButton(
+                    isTv = isTv,
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.testTag(TestTags.FAVORITE_BUTTON),
+                ) {
+                    Text(
+                        text = stringResource(
+                            when {
+                                isTv && state.isFavorite -> R.string.favorite_remove
+                                isTv -> R.string.favorite_add
+                                state.isFavorite -> R.string.player_unfavorite_short
+                                else -> R.string.player_favorite_short
+                            },
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (onMinimize != null) {
+                ActionButton(
+                    isTv = isTv,
+                    onClick = onMinimize,
+                    modifier = Modifier.testTag(TestTags.MINIMIZE_BUTTON),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MinimizeGlyph(tint = Color.White, modifier = Modifier.size(16.dp))
+                        if (isTv) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.player_minimize))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(if (isTv) 10.dp else 8.dp))
+        Text(
+            text = state.title.ifBlank { stringResource(R.string.player_unknown_channel) },
+            color = Color.White,
+            style = if (isTv) {
+                MaterialTheme.typography.headlineSmall
+            } else {
+                MaterialTheme.typography.titleLarge
+            },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(if (isTv) 0.62f else 0.94f),
+        )
+        if (state.streams.size > 1) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(
+                    R.string.player_stream_position,
+                    state.currentStreamIndex + 1,
+                    state.streams.size,
+                ),
+                color = LumenColors.TextSecondary,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(if (isTv) 0.62f else 0.94f),
+            )
+        }
+        if (state.isDeviceVerified) {
+            Spacer(Modifier.height(8.dp))
+            ActionButton(
+                isTv = isTv,
+                onClick = onForgetVerification,
+                modifier = Modifier.testTag(TestTags.FORGET_DEVICE_VERIFICATION),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (isTv) {
+                            R.string.player_forget_verification
+                        } else {
+                            R.string.player_forget_verification_short
+                        },
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreamQualityRow(
+    streams: List<StreamSource>,
+    currentIndex: Int,
+    isTv: Boolean,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color(0xCC000000)),
+                ),
+            )
+            .padding(
+                start = if (isTv) 24.dp else 12.dp,
+                end = if (isTv) 24.dp else 12.dp,
+                top = 10.dp,
+                bottom = if (isTv) 24.dp else 12.dp,
+            )
+            .testTag(TestTags.PLAYER_STREAM_ROW),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(end = if (isTv) 24.dp else 16.dp),
+    ) {
+        itemsIndexed(streams) { index, stream ->
+            val label = stream.quality
+                ?: stringResource(R.string.player_stream_n, index + 1)
+            StreamChip(
+                label = label,
+                active = index == currentIndex,
+                isTv = isTv,
+                onClick = { onSelect(index) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StreamChip(
+    label: String,
+    active: Boolean,
+    isTv: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (active) LumenColors.Gold else Color(0xCC141C2E),
+        contentColor = if (active) LumenColors.BackgroundDeep else Color.White,
+        border = if (active) null else BorderStroke(1.dp, Color(0x66FFFFFF)),
+        modifier = Modifier.testTag(
+            if (active) TestTags.PLAYER_STREAM_CHIP_ACTIVE else TestTags.PLAYER_STREAM_CHIP,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = if (isTv) 16.dp else 14.dp,
+                vertical = if (active) 6.dp else 9.dp,
+            ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            if (active) {
+                Text(
+                    text = stringResource(R.string.player_stream_current),
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                )
             }
         }
     }

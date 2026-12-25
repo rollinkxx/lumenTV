@@ -36,7 +36,7 @@ class PlayerControlsTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    @Test
+    @Test(timeout = 150_000)
     fun controlsExposeSlidersOnTelevisionAndAutoHideEverywhere() {
         launchPlayer().use { scenario ->
             composeRule.waitUntil(timeoutMillis = 20_000) {
@@ -81,7 +81,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun verticalGesturesChangeBrightnessAndVolumeAndIndicatorHides() {
         launchPlayer().use { scenario ->
             var isTv = false
@@ -173,7 +173,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun phoneRotationFollowsSensorEvenWhenAutoRotateIsDisabled() {
         var isTv = false
         launchPlayer().use { scenario ->
@@ -249,7 +249,7 @@ class PlayerControlsTest {
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun minimizeEntersPictureInPictureWhenSupported() {
         launchPlayer().use { scenario ->
             composeRule.waitUntil(timeoutMillis = 20_000) {
@@ -318,7 +318,7 @@ class PlayerControlsTest {
             assertTrue("overlay kontrol masih tampil saat PiP", awaitOverlayHidden(scenario))
             // Let the PiP transition animation finish before grabbing evidence.
             Thread.sleep(PIP_SETTLE_MS)
-            captureScreenshot("08-player-minimized")
+            ScreenshotSupport.capture("08-player-minimized", requireAppFocus = false)
 
             // Expand path: the activity reports leaving PiP, controls come back and
             // the same channel/playback state is still there.
@@ -334,11 +334,11 @@ class PlayerControlsTest {
                 assertEquals("channel hilang setelah keluar PiP", channelIdBefore, state.channel?.id)
                 assertTrue("stream hilang setelah keluar PiP", state.streams.isNotEmpty())
             }
-            captureScreenshot("09-player-expanded")
+            ScreenshotSupport.capture("09-player-expanded", requireAppFocus = false)
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun homeKeyAutoEntersPictureInPictureWhenSupported() {
         launchPlayer().use { scenario ->
             var supportsPip = false
@@ -388,11 +388,11 @@ class PlayerControlsTest {
                 awaitOverlayHidden(scenario),
             )
             Thread.sleep(PIP_SETTLE_MS)
-            captureScreenshot("10-auto-pip")
+            ScreenshotSupport.capture("10-auto-pip", requireAppFocus = false)
         }
     }
 
-    @Test
+    @Test(timeout = 150_000)
     fun playerOnlyForcesLandscapeOnTelevision() {
         var isTv = false
         var identityBefore = 0

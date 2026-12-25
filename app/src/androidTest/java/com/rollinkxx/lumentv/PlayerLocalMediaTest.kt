@@ -14,7 +14,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class PlayerLocalMediaTest {
 
-    @Test
+    @Test(timeout = 120_000)
     fun localHlsPlaysUntilReadyThenCloses() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext

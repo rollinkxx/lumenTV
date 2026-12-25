@@ -1,5 +1,6 @@
 package com.rollinkxx.lumentv.ui.home
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rollinkxx.lumentv.AppContainer
@@ -29,6 +30,7 @@ data class HomeUiState(
     val favoritesCount: Int = 0,
     val historyCount: Int = 0,
     val filter: ChannelFilter = ChannelFilter.VERIFIED,
+    val deviceVerified: Set<String> = emptySet(),
     val featured: List<Channel> = emptyList(),
     val featuredCount: Int = 0,
     val indonesia: List<Channel> = emptyList(),
@@ -40,6 +42,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     private var catalog: ChannelCatalog? = null
+    private var loadStartedAtNanos = System.nanoTime()
+    private var lastFeaturedFilter: ChannelFilter? = null
+    private var lastFeaturedDeviceVerified: Set<String>? = null
 
     init {
         load()
@@ -53,9 +58,20 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { it.copy(historyCount = history.size) }
             }
         }
+        viewModelScope.launch {
+            container.playbackMemory.deviceVerifications().collect { verifications ->
+                val channelIds = verifications.channelIds
+                if (channelIds == _state.value.deviceVerified) return@collect
+                _state.update { it.copy(deviceVerified = channelIds) }
+                refreshFeatured()
+            }
+        }
     }
 
     fun load() {
+        loadStartedAtNanos = System.nanoTime()
+        lastFeaturedFilter = null
+        lastFeaturedDeviceVerified = null
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, hasError = false) }
             runCatching { container.channelRepository.catalog() }
@@ -90,24 +106,35 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     private fun refreshFeatured() {
         val loaded = catalog ?: return
         val filter = _state.value.filter
+        val deviceVerified = _state.value.deviceVerified
+        if (filter == lastFeaturedFilter && deviceVerified == lastFeaturedDeviceVerified) return
+        lastFeaturedFilter = filter
+        lastFeaturedDeviceVerified = deviceVerified
+        val startedAtNanos = System.nanoTime()
         viewModelScope.launch {
             val (featured, count, indonesia) = withContext(Dispatchers.Default) {
-                val pool = ChannelFilters.apply(loaded.channels, filter)
-                val ordered = pool.sortedWith(channelOrder)
+                val pool = ChannelFilters.apply(loaded.channels, filter, deviceVerified)
+                val ordered = pool.sortedWith(featuredOrder(deviceVerified))
                 val local = if (filter == ChannelFilter.INDONESIA) {
                     pool
                 } else {
-                    ChannelFilters.apply(loaded.inCountry(INDONESIA), filter)
+                    ChannelFilters.apply(loaded.inCountry(INDONESIA), filter, deviceVerified)
                 }
                 Triple(
                     ordered.take(FEATURED_LIMIT),
                     pool.size,
-                    local.sortedWith(indonesiaOrder).take(INDONESIA_LIMIT),
+                    local.sortedWith(localOrder(deviceVerified)).take(INDONESIA_LIMIT),
                 )
             }
             _state.update {
                 it.copy(featured = featured, featuredCount = count, indonesia = indonesia)
             }
+            Log.i(
+                TAG,
+                "home filter=$filter featured=${featured.size} indonesia=${indonesia.size} " +
+                    "computeMs=${(System.nanoTime() - startedAtNanos) / 1_000_000} " +
+                    "sinceLoadMs=${(System.nanoTime() - loadStartedAtNanos) / 1_000_000}",
+            )
         }
     }
 
@@ -117,6 +144,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         )
 
     private companion object {
+        const val TAG = "LumenTVHome"
         const val FEATURED_LIMIT = 30
         const val INDONESIA_LIMIT = 24
         const val INDONESIA = ChannelFilters.INDONESIA
@@ -129,6 +157,11 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         val channelOrder = compareByDescending<Channel> { it.isVerified }
             .thenBy { it.name.lowercase() }
 
+        fun featuredOrder(deviceVerified: Set<String>): Comparator<Channel> =
+            compareBy<Channel> { channel ->
+                if (channel.id in deviceVerified) 0 else 1
+            }.then(channelOrder)
+
         val indonesiaOrder = compareBy<Channel> {
             val name = it.name.uppercase()
             PRIORITY_NAMES.indexOfFirst { priority -> name == priority }.let { index ->
@@ -136,5 +169,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             }
         }.thenByDescending { it.isVerified }
             .thenBy { it.name.lowercase() }
+
+        fun localOrder(deviceVerified: Set<String>): Comparator<Channel> =
+            compareBy<Channel> { channel ->
+                if (channel.id in deviceVerified) 0 else 1
+            }.then(indonesiaOrder)
     }
 }

@@ -40,7 +40,7 @@
     <string name="player_buffering">Memuat siaran…</string>
     <string name="player_stream_position">Stream %1$d dari %2$d</string>
     <string name="player_stream_n">Stream %1$d</string>
-    <string name="player_stream_current">Sedang diputar: %1$s</string>
+    <string name="player_stream_current">Sedang diputar</string>
     <string name="player_error_title">Siaran tidak dapat diputar</string>
     <string name="player_error_hint">Server channel tidak merespons. Coba lagi nanti atau pilih channel lain.</string>
     <string name="player_trying_stream">Mencoba stream lain…</string>
@@ -52,6 +52,9 @@
     <string name="filter_all">Semua</string>
     <string name="filter_indonesia">Indonesia</string>
     <string name="verified_badge">Terverifikasi</string>
+    <string name="device_badge">Jalan di perangkat ini</string>
+    <string name="player_forget_verification">Lupakan status perangkat</string>
+    <string name="player_forget_verification_short">Lupakan</string>
     <string name="geo_badge">Perlu jaringan Indonesia</string>
     <string name="geo_badge_limited">Akses terbatas</string>
     <string name="verified_count">%1$d terverifikasi</string>

@@ -7,6 +7,7 @@ import com.rollinkxx.lumentv.data.ChannelCatalog
 import com.rollinkxx.lumentv.data.ChannelFilter
 import com.rollinkxx.lumentv.data.ChannelFilters
 import com.rollinkxx.lumentv.data.model.Channel
+import com.rollinkxx.lumentv.data.withDeviceVerifiedFirst
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,7 @@ data class ChannelListUiState(
     val totalCount: Int = 0,
     val favorites: Set<String> = emptySet(),
     val failed: Set<String> = emptySet(),
+    val deviceVerified: Set<String> = emptySet(),
 )
 
 class ChannelListViewModel(
@@ -56,6 +58,14 @@ class ChannelListViewModel(
         viewModelScope.launch {
             container.library.failed.collect { failed ->
                 _state.update { it.copy(failed = failed) }
+            }
+        }
+        viewModelScope.launch {
+            container.playbackMemory.deviceVerifications().collect { verifications ->
+                val channelIds = verifications.channelIds
+                if (channelIds == _state.value.deviceVerified) return@collect
+                _state.update { it.copy(deviceVerified = channelIds) }
+                refreshFromLibrary()
             }
         }
     }
@@ -103,17 +113,23 @@ class ChannelListViewModel(
     private fun refreshFromLibrary() {
         val loaded = catalog ?: return
         val filter = _state.value.filter
+        val deviceVerified = _state.value.deviceVerified
         viewModelScope.launch {
             val (sourceChannels, visible, counts) = withContext(Dispatchers.Default) {
                 val all = channelsFor(loaded)
-                val filtered = ChannelFilters.apply(all, filter)
+                val filtered = ChannelFilters.apply(all, filter, deviceVerified)
+                val ordered = if (filter == ChannelFilter.ALL) {
+                    filtered
+                } else {
+                    filtered.withDeviceVerifiedFirst(deviceVerified)
+                }
                 Triple(
                     all,
-                    filtered,
+                    ordered,
                     intArrayOf(
                         all.count { it.isVerified },
                         all.count { it.isGeo },
-                        all.count { it.isVisible },
+                        all.count { it.isVisible || it.id in deviceVerified },
                     ),
                 )
             }
