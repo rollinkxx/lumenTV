@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,7 +21,6 @@ import com.rollinkxx.lumentv.ui.theme.LumenAppTheme
 import com.rollinkxx.lumentv.ui.theme.LumenColors
 import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,8 +65,12 @@ class ChannelCurationTest {
         val geo = catalog.channels.first {
             it.isGeo && it.country == "ID" && it.streams.isNotEmpty()
         }
+        val geoKey = nameKey(geo.name)
         val multiFeed = catalog.channels.first {
-            it.isVerified && it.streams.size > 1
+            it.isVerified &&
+                it.streams.size > 1 &&
+                it.streams.size != geo.streams.size &&
+                nameKey(it.name) != geoKey
         }
         composeRule.setContent {
             LumenAppTheme(isTv = false) {
@@ -96,19 +98,16 @@ class ChannelCurationTest {
         }
         composeRule.waitForIdle()
 
-        val serverText = "${multiFeed.streams.size} server"
-        composeRule.onNodeWithText(serverText).assertExists()
-        composeRule.onAllNodesWithText(serverText).assertCountEquals(1)
+        val multiFeedServers = "${multiFeed.streams.size} server"
+        val geoServers = "${geo.streams.size} server"
+        composeRule.onAllNodesWithText(multiFeedServers).assertCountEquals(1)
+        composeRule.onAllNodesWithText(geoServers).assertCountEquals(1)
         composeRule.onAllNodesWithText(multiFeed.name).assertCountEquals(1)
 
         composeRule.onNodeWithTag(TestTags.GEO_BADGE).assertExists()
         composeRule.onNodeWithText("Perlu jaringan Indonesia").assertExists()
         composeRule.onAllNodesWithText(geo.name).assertCountEquals(1)
-        assertEquals(
-            "pil server tidak sama dengan jumlah stream",
-            geo.streams.size,
-            geo.streams.map { it.url }.toSet().size,
-        )
+        composeRule.onNodeWithTag(GEO_ROW).assertExists()
 
         captureScreenshot("30-curated-rows-server-and-geo")
     }

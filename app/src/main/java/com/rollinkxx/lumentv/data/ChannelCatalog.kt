@@ -15,7 +15,9 @@ class ChannelCatalog(
     private val canonicalIds: Map<String, String> = buildMap {
         for (channel in channels) {
             put(channel.id, channel.id)
-            for (legacyId in channel.legacyIds) putIfAbsent(legacyId, channel.id)
+            for (legacyId in channel.legacyIds) {
+                if (legacyId !in this) put(legacyId, channel.id)
+            }
         }
     }
 

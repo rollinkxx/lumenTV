@@ -54,7 +54,10 @@ Aturan tetap dari pemilik repo:
   agen implementer: `tdd-workflow`, `python-testing`, `verification-loop`, `code-review`,
   `github-actions`, `systematic-debugging`. Untuk orkestrator: `code-review`, `qa-changes`,
   `verification-loop`, `github-actions`, `systematic-debugging`.
-
+- Pemetaan skill untuk agen implementer: `tdd-workflow` saat menulis kode dan test baru,
+  `python-testing` untuk test Python di `tools/`, `verification-loop` sebelum melaporkan
+  hasil, `code-review` untuk meninjau diff sendiri, `github-actions` saat menjalankan dan
+  membaca workflow probe, dan `systematic-debugging` untuk kegagalan yang tidak langsung jelas.
 - Build dan test resmi hanya di GitHub Actions. Sandbox pengembangan biasanya tidak punya
   JDK maupun Android SDK.
 - Pantau dengan `gh run watch <id> --exit-status` atau `gh pr checks <n> --watch`; baca

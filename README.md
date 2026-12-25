@@ -6,8 +6,29 @@ HP Android dan Google TV / Android TV.
 
 Data channel berasal dari API publik [iptv-org](https://github.com/iptv-org/iptv) dan
 sepuluh playlist M3U publik di GitHub, lalu disimpan di dalam APK supaya daftar channel bisa
-dibuka tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata dan diberi status
-per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi jaringan Indonesia), atau `dead`.
+dibuka tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata (tiga percobaan
+per stream) dan diberi status per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi
+jaringan Indonesia), atau `dead`.
+
+## Kurasi channel v2.2.0
+
+Versi 2.2.0 tidak lagi menampilkan satu channel dua kali dan tidak menyimpan channel yang
+semua stream-nya mati.
+
+- Nama channel dinormalisasi: huruf kecil, isi dalam tanda kurung dibuang, token kualitas
+  (`HD`, `FHD`, `UHD`, `SD`, `4K`, `HEVC`, `H265`) dibuang, lalu semua karakter selain
+  huruf dan angka dibuang. Kunci grup adalah nama ternormalisasi ditambah kode negara, jadi
+  `TVRI Bali` dari dhanytv dan dari indoiptv menjadi satu baris.
+- Penggabungan menyatukan semua stream, membuang URL yang kembar, menggabungkan kategori
+  tanpa duplikat, mengambil logo pertama yang tidak kosong, dan mempertahankan bahasa.
+  Kesehatan hasil gabungan: `ok` bila ada stream ok, kalau tidak `geo` bila ada stream geo,
+  kalau tidak `dead`.
+- Id channel berasal dari nama dan negara (`id:tvri-bali`), bukan dari sumber, sehingga id
+  tidak berubah saat sumber berganti. Id lama dari 2.1.0 disimpan di `legacyIds` supaya
+  favorit dan riwayat yang sudah tersimpan tetap menemukan channel hasil gabungan.
+- Kurasi membuang channel yang tidak punya satu pun stream `ok` atau `geo`. Channel `geo`
+  tetap disimpan dan baris channel menampilkan label "Perlu jaringan Indonesia".
+- Cakupan tetap seluruh dunia; tidak ada pemangkasan per negara.
 
 ## Tata letak v2.1.0
 
@@ -59,9 +80,9 @@ penuh. Pemutar tetap penuh layar dengan bar atas dan bar bawah seperti versi seb
 
 - Filter Terverifikasi aktif secara bawaan dan menampilkan channel `ok` maupun `geo`.
   Toggle berisi Terverifikasi, Indonesia, dan Semua. Channel geo memakai badge merah lembut
-  "Perlu jaringan Indonesia" (atau "Akses terbatas" untuk host non-Indonesia), channel ok
-  memakai badge Terverifikasi biru, dan channel dengan bukti putar lokal memakai badge hijau
-  "Jalan di perangkat ini".
+  "Perlu jaringan Indonesia" (atau "Akses terbatas" untuk host non-Indonesia) di kartu dan
+  di baris channel, channel ok memakai badge Terverifikasi biru, dan channel dengan bukti
+  putar lokal memakai badge hijau "Jalan di perangkat ini".
 - Verifikasi lokal perangkat: setelah sebuah channel benar-benar diputar minimal 5 detik
   tanpa error, aplikasi menyimpan `channelId`, `streamUrl`, dan `verifiedAt` di DataStore.
   Channel itu didahulukan di section Indonesia serta di daftar filter Terverifikasi dan bisa
@@ -116,7 +137,9 @@ URL-nya mengembalikan 200:
 4. Untuk `.mpd`, XML MPD harus valid, punya `Representation`, lalu init atau segmen pertama
    dari `SegmentTemplate`/`BaseURL`/`SegmentList` diambil.
 5. Untuk `.ts`, `Range` yang sama dipakai dan byte pertama harus `0x47`.
-6. Retry satu kali hanya untuk error jaringan. Status 403 dan 404 tidak pernah di-retry.
+6. Setiap stream dicoba sampai tiga kali (`--attempts 3`). Status HTTP yang pasti, yaitu
+   401/403/451 (geo) dan 404/410 (hilang), tidak pernah diulang. Latensi ke fragmen pertama
+   dan waktu verifikasi per stream dicatat di laporan (`latencyMs`, `verifiedAt`, `attempts`).
 
 Semua stream yang tersedia dicoba (maksimal `--max-streams`), bukan berhenti di stream
 pertama yang ok, dengan header `userAgent` dan `referrer` bila tersedia. Setiap stream
@@ -138,7 +161,7 @@ python3 tools/check_streams.py --catalog /tmp/x.json --limit 20 --output /tmp/he
 Bentuk laporan: `checkedAt`, `params`, `summary` (`total`, `ok`, `geo`, `dead`, `fail`,
 `durationSec`, `failByStage`), dan per channel `id`, `status`, `streamIndex`, `url`,
 `stage`, `httpStatus`, `latencyMs`, `error`, `checkedAt`, `streamsTried`, serta `streams`
-berisi status setiap stream.
+berisi status, `attempts`, `latencyMs`, dan `verifiedAt` setiap stream.
 
 Workflow `.github/workflows/stream-health.yml` menjalankan 4 shard paralel (timeout 180
 menit), mengunggah artifact `health-shard-N` dan `health-merged`, menulis ringkasan
@@ -198,7 +221,7 @@ sehingga ikut terunggah.
 | Coil | 2.7.0 |
 | compileSdk / targetSdk | 35 |
 | minSdk | 24 |
-| versionCode / versionName | 8 / 2.1.0 |
+| versionCode / versionName | 9 / 2.2.0 |
 
 `minSdk 24` dipilih karena Compose, Media3, dan Compose for TV mendukung API 21+, sementara
 Android TV yang masih dipakai sehari-hari umumnya API 24+. `compileSdk`/`targetSdk 35`
@@ -242,18 +265,24 @@ Script `tools/fetch_channels.py` mengunduh semua sumber, lalu:
    setelah health diterapkan, sehingga stream ok dari sumber baru tidak terpotong.
 4. Menggabungkan entry playlist tambahan memakai `tvg-id` lalu nama+URL, tanpa URL duplikat.
    Channel yang dihapus upstream tetap dibawa dari katalog lama lewat `--carry-over`.
-5. Mengambil logo PNG/JPEG/WEBP terbesar yang masih dipakai, bahasa utama dari feed utama
+5. Menggabungkan channel duplikat: nama ternormalisasi + kode negara, stream disatukan,
+   URL kembar dibuang, id baru `id:<slug-nama>` dengan `legacyIds` berisi id sumber lama.
+6. Mengambil logo PNG/JPEG/WEBP terbesar yang masih dipakai, bahasa utama dari feed utama
    (fallback ke bahasa negara), serta nama kategori dalam Bahasa Indonesia.
-6. Bila `--health` diberikan, menerapkan hasil probe seperti dijelaskan di atas.
-7. Menulis katalog ke `app/src/main/assets/channels.json.gzip` (gzip deterministik, mtime 0)
+7. Bila `--health` diberikan, menerapkan hasil probe per URL stream (fallback ke indeks),
+   lalu mengurutkan stream ok, geo, unknown, dead.
+8. Bila `--drop-dead` diberikan, membuang channel tanpa stream ok atau geo setelah health
+   diterapkan. Tanpa flag ini katalog tetap memuat channel dead.
+9. Menulis katalog ke `app/src/main/assets/channels.json.gzip` (gzip deterministik, mtime 0)
    dengan urutan stabil (nama lalu id channel), plus ringkasan kategori dan negara di blok
-   `stats`.
+   `stats` termasuk `uniqueUrls` dan `duplicateUrls`.
 
 ```bash
 python3 tools/fetch_channels.py
 python3 tools/fetch_channels.py --generated-at 2026-12-01
 python3 tools/fetch_channels.py --snapshot-dir /tmp/iptv-snapshot   # cache sumber
 python3 tools/fetch_channels.py --health build/health-merged.json  # terapkan probe
+python3 tools/fetch_channels.py --health build/health-merged.json --drop-dead  # kurasi
 python3 tools/fetch_channels.py --carry-over /tmp/old.json.gzip       # pertahankan channel lama
 python3 tools/fetch_channels.py --extra-source mysrc=https://example.com/list.m3u
 ```
@@ -316,10 +345,13 @@ izinkan pemasangan dari sumber tidak dikenal.
   menulis bila playback berhenti atau dibatalkan, encode/decode serta hapus penanda,
   kegagalan decode jatuh ke himpunan kosong, channel dengan penanda lokal tetap tampil di
   filter Terverifikasi dan diurutkan paling depan.
-- Unit test Python (`tools/test_fetch_channels.py`): parsing M3U beserta header
-  `EXTVLCOPT`, pemetaan `group-title` ke kategori/negara, dedupe dan pembatasan 3 stream saat
-  penggabungan sumber, klasifikasi geo/dead, per-source summary, serta aturan penerapan
-  health (semua stream tetap ada, ok di depan, geo tetap terlihat).
+- Unit test Python (`tools/test_fetch_channels.py`, `tools/test_check_streams.py`): parsing
+  M3U beserta header `EXTVLCOPT`, pemetaan `group-title` ke kategori/negara, dedupe dan
+  pembatasan 3 stream saat penggabungan sumber, klasifikasi geo/dead, per-source summary,
+  normalisasi nama dan pengelompokan nama+negara, penggabungan stream/URL/kategori/logo/
+  bahasa, prioritas kesehatan ok > geo > dead, kestabilan id, pembuangan channel dead-only,
+  channel geo yang dipertahankan, tiga percobaan per stream, serta aturan penerapan health
+  (semua stream tetap ada, pencocokan per URL, ok di depan, geo tetap terlihat).
 - Instrumented test (`app/src/androidTest`): alur beranda -> kategori -> daftar channel ->
   kembali, membuka player dari daftar channel, pemutaran HLS lokal sampai state siap,
   slider kecerahan dan volume hanya ada di TV, gestur vertikal di HP mengubah kecerahan dan
@@ -366,8 +398,8 @@ izinkan pemasangan dari sumber tidak dikenal.
   sehingga test yang pernah menggantung bisa dijalankan berulang pada emulator nyata.
 - `.github/workflows/stream-health.yml`: probe 4 shard mingguan atau manual, artifact
   `health-merged`, tanpa commit otomatis. Dispatch manual menerima input `catalog` (JSON
-  atau `.json.gzip`) dan `max-streams`, sehingga katalog kandidat bisa diprobe sebelum
-  dijadikan aset.
+  atau `.json.gzip`), `max-streams`, dan `attempts` (default 3), sehingga katalog kandidat
+  bisa diprobe sebelum dijadikan aset.
 
 Catatan checkout: repositori ini memakai objek git SHA-256, sedangkan `git init` di runner
 masih membuat repositori SHA-1. Workflow menjalankan
@@ -389,9 +421,9 @@ Catatan dispatch: `workflow_dispatch` bisa dijalankan dari branch fitur dengan
   referer atau user-agent khusus (sudah disimpan dan dikirim bila ada), sebagian tetap mati
   karena penyedia memblokir, mematikan stream, atau memblokir alamat runner GitHub.
 - Probe dijalankan dari runner GitHub (region Amerika Serikat), jadi hasil bisa berbeda
-  dengan jaringan pengguna; channel bertanda `fail` bisa saja hidup di Indonesia.
-- Channel `fail` tetap ada di katalog dan muncul saat toggle Semua dipilih, dengan stream
-  yang sudah ditandai gagal.
+  dengan jaringan pengguna; channel bertanda `geo` bisa saja hidup normal di Indonesia.
+- Sejak 2.2.0 channel tanpa satu pun stream ok atau geo dibuang dari katalog, jadi channel
+  yang sedang mati tidak lagi muncul di toggle Semua. Channel geo tetap ada.
 - Banyak stream memakai HTTP biasa, sehingga manifest mengizinkan cleartext traffic. Ini
   konsekuensi memutar channel gratis, bukan pilihan untuk aplikasi produksi umum.
 - Tidak ada EPG, login, iklan, analytics, background playback, atau pengaturan parental.

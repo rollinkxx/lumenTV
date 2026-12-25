@@ -309,6 +309,23 @@ class ApplyHealthTest(unittest.TestCase):
         self.assertEqual("unknown", channel["health"])
         self.assertEqual("unknown", channel["streams"][0]["health"])
 
+    def test_streams_match_by_url_when_indexes_shift(self):
+        channel = self.channel(2)
+        shifted = self.stream_result(0, "ok", 77)
+        shifted["url"] = "https://e/1.m3u8"
+        fc.apply_health([channel], self.health([shifted]))
+        by_url = {stream["url"]: stream["health"] for stream in channel["streams"]}
+        self.assertEqual("ok", by_url["https://e/1.m3u8"])
+        self.assertEqual("unknown", by_url["https://e/0.m3u8"])
+
+    def test_stream_verification_time_comes_from_the_report(self):
+        channel = self.channel(1)
+        checked = self.stream_result(0, "ok", 120)
+        checked["verifiedAt"] = "2026-12-25T10:11:12Z"
+        fc.apply_health([channel], self.health([checked]))
+        self.assertEqual("2026-12-25T10:11:12Z", channel["streams"][0]["verifiedAt"])
+        self.assertEqual(120, channel["streams"][0]["latencyMs"])
+
 
 class CarryOverTest(unittest.TestCase):
     def test_keeps_missing_channels_and_clears_health(self):

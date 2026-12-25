@@ -892,9 +892,21 @@ def apply_health(
             for item in (entry.get("streams") or [])
             if isinstance(item.get("index"), int)
         }
+        per_url = {
+            str(item.get("url")): item
+            for item in (entry.get("streams") or [])
+            if item.get("url")
+        }
         if per_stream:
             for index, stream in enumerate(streams):
-                item = per_stream.get(index)
+                stream_url = str(stream.get("url") or "")
+                item = per_url.get(stream_url)
+                if item is None:
+                    indexed = per_stream.get(index)
+                    if indexed is not None and (
+                        not indexed.get("url") or str(indexed.get("url")) == stream_url
+                    ):
+                        item = indexed
                 if item is None:
                     stream["health"] = "unknown"
                     continue
@@ -904,7 +916,7 @@ def apply_health(
                 stream["health"] = status
                 if status == "ok":
                     stream["latencyMs"] = item.get("latencyMs")
-                    stream["verifiedAt"] = checked_at
+                    stream["verifiedAt"] = item.get("verifiedAt") or checked_at
                 else:
                     stream.pop("latencyMs", None)
                     stream.pop("verifiedAt", None)
