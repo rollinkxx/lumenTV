@@ -1,0 +1,70 @@
+name: Aura reference capture
+
+# Temporary workflow for the 2.4.0 layout work: installs Aura TV 1.2.9 on the
+# emulators and stores screenshots plus uiautomator dumps as artifacts.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v2.4.0-aura-layout]
+
+concurrency:
+  group: aura-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: phone
+            api-level: 34
+            target: google_apis
+            arch: x86_64
+            profile: pixel_6
+          - name: tv
+            api-level: 36
+            target: android-tv
+            arch: x86_64
+            profile: tv_1080p
+    steps:
+      - name: Use SHA-256 Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Capture reference screens
+        timeout-minutes: 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash .github/scripts/capture-aura-reference.sh ${{ matrix.name }}
+
+      - name: Upload reference artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aura-reference-${{ matrix.name }}
+          path: artifacts/**
+          if-no-files-found: warn
