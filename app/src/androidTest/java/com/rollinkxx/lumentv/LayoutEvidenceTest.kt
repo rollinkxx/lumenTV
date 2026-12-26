@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.rollinkxx.lumentv.core.DeviceMode
 import com.rollinkxx.lumentv.core.TestTags
+import com.rollinkxx.lumentv.data.ChannelCatalog
 import com.rollinkxx.lumentv.data.model.CatalogFile
 import com.rollinkxx.lumentv.ui.browse.BrowseMetrics
 import java.io.File
@@ -370,8 +371,12 @@ class LayoutEvidenceTest {
         Json { ignoreUnknownKeys = true }.decodeFromString(CatalogFile.serializer(), raw)
     }.getOrDefault(CatalogFile())
 
-    private fun firstCategoryName(context: android.content.Context): String =
-        readCatalog(context).stats.categories.firstOrNull()?.name.orEmpty()
+    private fun firstCategoryName(context: android.content.Context): String {
+        val file = readCatalog(context)
+        // The screen uses the catalog order, which puts the Aura groups first.
+        return ChannelCatalog(file.channels, file.stats.categories, file.stats.countries)
+            .categories.firstOrNull()?.name.orEmpty()
+    }
 
     private fun compactLabel(count: Int): String {
         if (count < 1_000) return "$count channel"

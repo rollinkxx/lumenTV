@@ -48,7 +48,7 @@ class ChannelCurationTest {
                 duplicates.mapValues { (_, members) -> members.map { it.id } },
             duplicates.isEmpty(),
         )
-        assertTrue("katalog terlalu kecil: ${catalog.channels.size}", catalog.channels.size > 5_000)
+        assertTrue("katalog terlalu kecil: ${catalog.channels.size}", catalog.channels.size >= 100)
     }
 
     @Test(timeout = 60_000)

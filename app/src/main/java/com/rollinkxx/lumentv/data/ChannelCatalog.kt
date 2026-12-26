@@ -6,9 +6,11 @@ import com.rollinkxx.lumentv.data.model.CountryInfo
 
 class ChannelCatalog(
     val channels: List<Channel>,
-    val categories: List<CategoryInfo>,
+    categories: List<CategoryInfo>,
     val countries: List<CountryInfo>,
 ) {
+    val categories: List<CategoryInfo> = CatalogGroups.ordered(categories)
+
     private val byId: Map<String, Channel> = channels.associateBy { it.id }
 
     /** Maps a pre-2.2.0 source id to the merged channel that now owns it. */

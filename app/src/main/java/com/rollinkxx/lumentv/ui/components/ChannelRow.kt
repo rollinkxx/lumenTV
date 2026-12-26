@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rollinkxx.lumentv.R
 import com.rollinkxx.lumentv.core.TestTags
+import com.rollinkxx.lumentv.data.CatalogGroups
 import com.rollinkxx.lumentv.data.model.Channel
 import com.rollinkxx.lumentv.ui.browse.BrowseMetrics
 import com.rollinkxx.lumentv.ui.theme.LumenColors
@@ -66,10 +67,10 @@ fun ChannelRow(
     focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val subtitle = listOfNotNull(
+    val subtitle = CatalogGroups.subtitle(
         channel.countryName ?: channel.country,
         channel.categories.firstOrNull(),
-    ).joinToString(" · ")
+    )
     val servers = channel.streams.size
 
     Surface(
