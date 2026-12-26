@@ -48,6 +48,15 @@ class CatalogGroupsTest {
     }
 
     @Test
+    fun subtitleSkipsAGroupThatRepeatsTheCountry() {
+        assertEquals("Indonesia", CatalogGroups.subtitle("Indonesia", "aura-indonesia"))
+        assertEquals("Malaysia", CatalogGroups.subtitle("Malaysia", "aura-malaysia"))
+        assertEquals("Amerika Serikat · Movies", CatalogGroups.subtitle("Amerika Serikat", "aura-movies"))
+        assertEquals("Indonesia · general", CatalogGroups.subtitle("Indonesia", "general"))
+        assertEquals("Sports", CatalogGroups.subtitle(null, "aura-sports"))
+    }
+
+    @Test
     fun auraGroupsHaveDistinctIdsAndNames() {
         val ids = CatalogGroups.AURA.map { it.id }
         assertEquals(ids.size, ids.toSet().size)

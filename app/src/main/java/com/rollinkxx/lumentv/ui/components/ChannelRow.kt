@@ -67,10 +67,10 @@ fun ChannelRow(
     focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val subtitle = listOfNotNull(
+    val subtitle = CatalogGroups.subtitle(
         channel.countryName ?: channel.country,
-        CatalogGroups.label(channel.categories.firstOrNull()),
-    ).joinToString(" · ")
+        channel.categories.firstOrNull(),
+    )
     val servers = channel.streams.size
 
     Surface(

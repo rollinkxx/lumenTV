@@ -27,6 +27,13 @@ object CatalogGroups {
 
     fun label(categoryId: String?): String? = categoryId?.let { auraNames[it] ?: it }
 
+    /**
+     * Metadata line of a channel row. A group named after the channel country
+     * would repeat it ("Indonesia · Indonesia"), so it is dropped when equal.
+     */
+    fun subtitle(country: String?, categoryId: String?): String =
+        listOfNotNull(country, label(categoryId)).distinct().joinToString(" · ")
+
     /** Aura groups first in their own order, everything else keeps the catalog order. */
     fun ordered(categories: List<CategoryInfo>): List<CategoryInfo> =
         categories.sortedBy { auraOrder[it.id] ?: Int.MAX_VALUE }
