@@ -95,6 +95,16 @@ class ParseM3uTest(unittest.TestCase):
         )
 
 
+class CategoryInferenceTest(unittest.TestCase):
+    def test_infers_a_topic_from_the_channel_name(self):
+        self.assertEqual("news", fc.infer_category_from_name("ABC News Live"))
+        self.assertEqual("sports", fc.infer_category_from_name("Sky Sports F1"))
+        self.assertEqual("movies", fc.infer_category_from_name("Miramax Movie Channel"))
+        self.assertEqual("kids", fc.infer_category_from_name("Kids Zone"))
+        self.assertIsNone(fc.infer_category_from_name("CCTV1"))
+        self.assertIsNone(fc.infer_category_from_name(None))
+
+
 class MergeExtraSourcesTest(unittest.TestCase):
     def base_channel(self, channel_id="CCTV1.cn", streams=1):
         return {
@@ -199,6 +209,27 @@ class MergeExtraSourcesTest(unittest.TestCase):
         info = self.merge([channel], entries)
         self.assertEqual(0, info["addedChannels"])
         self.assertEqual(2, len(channel["streams"]))
+
+    def test_default_country_fills_an_entry_without_a_country(self):
+        entries = {
+            "paratv-fr": [
+                {"tvgId": None, "name": "TF1", "group": None,
+                 "url": "https://paratv/tf1.m3u8", "logo": None,
+                 "userAgent": None, "referrer": None},
+            ]
+        }
+        channels = []
+        fc.merge_extra_sources(
+            channels=channels,
+            entries_by_source=entries,
+            categories=CATEGORIES,
+            countries=COUNTRIES + [{"code": "FR", "name": "France", "languages": ["fra"]}],
+            language_names=LANGUAGES,
+            max_streams=3,
+            default_countries={"paratv-fr": "FR"},
+        )
+        self.assertEqual("FR", channels[0]["country"])
+        self.assertEqual("general", channels[0]["categories"][0])
 
 
 class ApplyHealthTest(unittest.TestCase):
@@ -618,6 +649,104 @@ class CurationTest(unittest.TestCase):
         self.assertEqual(1, len(kept))
         self.assertEqual("geo", kept[0]["health"])
         self.assertEqual("geo", kept[0]["streams"][0]["health"])
+
+
+class VerifiedOnlyTest(unittest.TestCase):
+    def test_keeps_only_ok_streams_and_drops_other_channels(self):
+        channels = [
+            make_channel(
+                "ok", "A", health="ok",
+                streams=[("https://e/a.m3u8", "s", "ok"), ("https://e/a2.m3u8", "s", "geo")],
+            ),
+            make_channel("geo", "B", health="geo", streams=[("https://e/b.m3u8", "s", "geo")]),
+            make_channel("dead", "C", health="dead", streams=[("https://e/c.m3u8", "s", "dead")]),
+        ]
+        kept, info = fc.keep_verified_only(channels)
+        self.assertEqual(["ok"], [channel["id"] for channel in kept])
+        self.assertEqual("ok", kept[0]["health"])
+        self.assertEqual(["https://e/a.m3u8"], [stream["url"] for stream in kept[0]["streams"]])
+        self.assertEqual(2, info["droppedChannels"])
+        self.assertEqual(3, info["droppedStreams"])
+
+    def test_recomputes_latency_from_the_ok_streams(self):
+        channel = make_channel(
+            "ok", "A", health="ok",
+            streams=[("https://e/slow.m3u8", "s", "ok"), ("https://e/fast.m3u8", "s", "ok")],
+        )
+        channel["streams"][0]["latencyMs"] = 900
+        channel["streams"][0]["verifiedAt"] = "2026-12-26T00:00:00Z"
+        channel["streams"][1]["latencyMs"] = 120
+        channel["streams"][1]["verifiedAt"] = "2026-12-26T00:00:00Z"
+        channel["latencyMs"] = 900
+        kept, _ = fc.keep_verified_only([channel])
+        self.assertEqual(120, kept[0]["latencyMs"])
+        self.assertEqual("2026-12-26T00:00:00Z", kept[0]["verifiedAt"])
+
+    def test_channel_without_ok_stream_is_dropped(self):
+        channels = [
+            make_channel("unknown", "A", health="unknown", streams=[("https://e/a.m3u8", "s", "unknown")]),
+        ]
+        kept, info = fc.keep_verified_only(channels)
+        self.assertEqual([], kept)
+        self.assertEqual(1, info["droppedChannels"])
+
+
+class SourcesOnlyTest(unittest.TestCase):
+    def test_main_builds_the_catalog_from_playlists_without_the_channel_api(self):
+        import json
+        import tempfile
+        from unittest import mock
+
+        playlist = "\n".join(
+            [
+                "#EXTM3U",
+                '#EXTINF:-1 tvg-id="CCTV1.cn" group-title="News",CCTV 1',
+                "https://e/cctv1.m3u8",
+                '#EXTINF:-1 tvg-id="CCTV2.cn" group-title="News",CCTV 2',
+                "https://e/cctv2.m3u8",
+            ]
+        )
+        requested = []
+
+        def fake_fetch_json(url, timeout, retries=3, snapshot_path=None):
+            requested.append(url.rsplit("/", 1)[-1])
+            if url.endswith("categories.json"):
+                return [{"id": "news", "name": "News"}]
+            if url.endswith("countries.json"):
+                return [{"code": "CN", "name": "China", "languages": ["zho"]}]
+            if url.endswith("languages.json"):
+                return [{"code": "zho", "name": "Chinese"}]
+            raise AssertionError(f"unexpected API call: {url}")
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = os.path.join(directory, "catalog.json")
+            argv = [
+                "fetch_channels.py",
+                "--sources-only",
+                "--extra-source",
+                "demo=https://example.test/demo.m3u",
+                "--skip-extra-sources",
+                "--output",
+                output,
+                "--generated-at",
+                "2026-12-26",
+            ]
+            with mock.patch.object(fc, "fetch_json", side_effect=fake_fetch_json), \
+                    mock.patch.object(fc, "fetch_text", return_value=playlist), \
+                    mock.patch.object(fc.sys, "argv", argv):
+                self.assertEqual(0, fc.main())
+            with open(output, encoding="utf-8") as handle:
+                catalog = json.load(handle)
+
+        self.assertEqual(
+            ["categories.json", "countries.json", "languages.json"],
+            sorted(requested),
+        )
+        self.assertEqual(2, catalog["stats"]["channelCount"])
+        for channel in catalog["channels"]:
+            self.assertEqual("demo", channel["source"])
+            for stream in channel["streams"]:
+                self.assertEqual("demo", stream["source"])
 
 
 class ApplyToExistingCatalogTest(unittest.TestCase):

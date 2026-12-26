@@ -6,13 +6,15 @@ stable order so that re-running the script against the same source snapshot
 produces a minimal diff.
 
 Sources:
-    * the public iptv-org API (channels, streams, categories, countries, ...)
-    * additional public M3U playlists from GitHub repositories
+    * public M3U playlists from independent GitHub repositories and FAST
+      services (see ``SOURCES``)
+    * the public iptv-org API for category, country, and language metadata only
 
 Usage:
     python3 tools/fetch_channels.py
+    python3 tools/fetch_channels.py --sources-only --candidate-streams 5
+    python3 tools/fetch_channels.py --sources-only --health build/health-merged.json --verified-only
     python3 tools/fetch_channels.py --generated-at 2026-01-01
-    python3 tools/fetch_channels.py --health build/health-merged.json
     python3 tools/fetch_channels.py --snapshot-dir /tmp/iptv-snapshot
 """
 
@@ -41,27 +43,35 @@ DEFAULT_OUTPUT = os.path.join(ROOT, "app", "src", "main", "assets", "channels.js
 VALID_SUFFIXES = (".m3u8", ".mpd", ".ts")
 LOGO_FORMATS = ("PNG", "JPEG", "WEBP")
 
-# Public M3U playlists from GitHub repositories. Each one was verified to return
-# HTTP 200 with a real M3U body before being added here.
-EXTRA_SOURCES = (
-    ("free-tv", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
-    ("guovin", "https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u"),
-    # Indonesia: country playlist from iptv-org, the dedicated Free-TV Indonesia
-    # playlist, and a public FTA playlist that carries the TVRI regional feeds.
-    ("iptv-org-id", "https://iptv-org.github.io/iptv/countries/id.m3u"),
-    ("free-tv-id", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_indonesia.m3u8"),
-    ("indoiptv", "https://raw.githubusercontent.com/nonton2020dirumah-gif/indoiptv/main/playlist.m3u"),
-    # Additional public Indonesian playlists found through GitHub search. The
-    # source id is kept in every stream so the health report can show per-source
-    # ok/geo/dead numbers.
-    ("dhanytv", "https://raw.githubusercontent.com/dhasap/dhanytv/main/dhanytv.m3u"),
-    ("tvdigital", "https://raw.githubusercontent.com/mgi24/tvdigital/main/idwork.m3u"),
-    ("iptvid", "https://raw.githubusercontent.com/zafratambores/iptvid/main/samsi"),
-    ("iptv-indonesia", "https://raw.githubusercontent.com/yositapjani/iptv-indonesia/main/indonesia.m3u"),
-    (
-        "indonesia-master",
-        "https://raw.githubusercontent.com/jablukbuluk86-art/iptv_indonesia_master.m3u/main/iptv_indonesia_master.m3u",
-    ),
+# Public M3U playlists from independent sources. Each one was verified to
+# return HTTP 200 with a real M3U body and to parse into at least 20 entries
+# before being added here. The third field is the country a playlist is scoped
+# to; it fills in channels whose entries carry no tvg-id or tvg-country.
+SOURCES = (
+    # East Asia: Chinese-language playlists that publish public HTTP(S) feeds.
+    ("fanmingming", "https://raw.githubusercontent.com/fanmingming/live/main/tv/m3u/ipv6.m3u", "CN"),
+    ("vbskycn", "https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u", "CN"),
+    ("ccsh", "https://raw.githubusercontent.com/CCSH/IPTV/main/live.m3u", "CN"),
+    ("akira", "https://raw.githubusercontent.com/akiralereal/iptv/main/IPTV.m3u", "CN"),
+    ("akira-overseas", "https://raw.githubusercontent.com/akiralereal/iptv/main/IPTV-overseas.m3u", None),
+    ("drangjchen", "https://raw.githubusercontent.com/drangjchen/IPTV/main/M3U/Global.m3u", None),
+    # South Asia.
+    ("bdix", "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u", "BD"),
+    ("india-vip", "https://raw.githubusercontent.com/Mrbotrx/BD-OTT-PLAYLIST/main/india/India_vip.m3u", "IN"),
+    # Europe.
+    ("m3upt", "https://raw.githubusercontent.com/LITUATUI/M3UPT/main/M3U/M3UPT.m3u", None),
+    ("paratv-fr", "https://raw.githubusercontent.com/Paradise-91/ParaTV/main/playlists/paratv/group/france/france.m3u", "FR"),
+    ("iptv-italia", "https://raw.githubusercontent.com/Tundrak/IPTV-Italia/main/iptvita.m3u", "IT"),
+    ("openiptv-italy", "https://raw.githubusercontent.com/xN1ckuz/OpenIPTVItaly/main/OpenIPTVItaly.m3u", "IT"),
+    ("hayatiptv", "https://raw.githubusercontent.com/hayatiptv/iptv/master/index.m3u", None),
+    # Oceania and worldwide FAST services.
+    ("mjh-au", "https://i.mjh.nz/au/all/raw-tv.m3u8", "AU"),
+    ("mjh-nz", "https://i.mjh.nz/nz/raw-tv.m3u8", "NZ"),
+    ("mjh-world", "https://i.mjh.nz/all/raw-tv.m3u8", None),
+    # Americas.
+    ("br-fta", "https://raw.githubusercontent.com/joaoguidugli/FTA-IPTV-Brasil/master/playlist.m3u8", "BR"),
+    ("plex-all", "https://raw.githubusercontent.com/amazeyourself/m3u/main/Plex/all.m3u", None),
+    ("doms9", "https://raw.githubusercontent.com/doms9/iptv/default/M3U8/TV.m3u8", None),
 )
 
 # Display names that differ between public playlists and the name viewers expect.
@@ -165,6 +175,46 @@ GROUP_CATEGORIES = {
 
 COUNTRY_ALIASES = {"uk": "GB", "en": "GB"}
 QUALITY_TAGS = {"SD", "HD", "UHD", "FHD", "4K"}
+# Group tokens that are also two-letter country codes but never name a country.
+COUNTRY_TOKEN_BLOCKLIST = {"tv", "vod", "radio", "live", "hd", "sd", "fhd", "uhd", "4k", "8k"}
+
+# Playlists without a group-title (FAST services) still name their channels, so
+# a conservative keyword match gives them a topic category instead of "other".
+NAME_CATEGORY_KEYWORDS = (
+    ("news", "news"),
+    ("noticias", "news"),
+    ("sport", "sports"),
+    ("deportes", "sports"),
+    ("movie", "movies"),
+    ("film", "movies"),
+    ("cinema", "movies"),
+    ("kids", "kids"),
+    ("cartoon", "animation"),
+    ("anime", "animation"),
+    ("music", "music"),
+    ("documentary", "documentary"),
+    ("comedy", "comedy"),
+    ("weather", "weather"),
+    ("travel", "travel"),
+    ("food", "cooking"),
+    ("cooking", "cooking"),
+    ("shop", "shop"),
+    ("religio", "religious"),
+    ("church", "religious"),
+    ("education", "education"),
+    ("drama", "series"),
+    ("series", "series"),
+    ("nature", "documentary"),
+    ("motor", "auto"),
+)
+
+
+def infer_category_from_name(name: str | None) -> str | None:
+    text = str(name or "").casefold()
+    for keyword, category in NAME_CATEGORY_KEYWORDS:
+        if keyword in text:
+            return category
+    return None
 
 
 def fetch_json(
@@ -435,6 +485,8 @@ def resolve_group(
             return token, None
 
     for token in tokens:
+        if token in COUNTRY_TOKEN_BLOCKLIST:
+            continue
         code = country_index.get(token)
         if code:
             # A group that only names a country holds general-interest channels.
@@ -761,6 +813,43 @@ def drop_dead_channels(
     return kept, {"droppedChannels": dropped, "droppedGeoChannels": dropped_geo}
 
 
+def keep_verified_only(
+    channels: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Keep only channels with an ok stream and only their ok streams.
+
+    A channel without a stream that delivered a media fragment is removed, so
+    the shipped catalog never advertises a channel the probe could not play.
+    """
+    kept: list[dict[str, Any]] = []
+    dropped_channels = 0
+    dropped_streams = 0
+    for channel in channels:
+        streams = channel.get("streams") or []
+        ok_streams = [stream for stream in streams if str(stream.get("health")) == "ok"]
+        if not ok_streams:
+            dropped_channels += 1
+            dropped_streams += len(streams)
+            continue
+        dropped_streams += len(streams) - len(ok_streams)
+        channel["streams"] = ok_streams
+        channel["health"] = "ok"
+        latencies = [
+            (int(stream["latencyMs"]), stream.get("verifiedAt"))
+            for stream in ok_streams
+            if stream.get("latencyMs") is not None
+        ]
+        if latencies:
+            latency, verified_at = min(latencies, key=lambda item: item[0])
+            channel["latencyMs"] = latency
+            channel["verifiedAt"] = verified_at or channel.get("verifiedAt")
+        else:
+            channel.pop("latencyMs", None)
+            channel["verifiedAt"] = ok_streams[0].get("verifiedAt") or channel.get("verifiedAt")
+        kept.append(channel)
+    return kept, {"droppedChannels": dropped_channels, "droppedStreams": dropped_streams}
+
+
 def merge_extra_sources(
     channels: list[dict[str, Any]],
     entries_by_source: dict[str, list[dict[str, Any]]],
@@ -768,6 +857,7 @@ def merge_extra_sources(
     countries: list[dict[str, Any]],
     language_names: dict[str, str],
     max_streams: int,
+    default_countries: dict[str, str] | None = None,
 ) -> dict[str, int]:
     """Merge extra playlist entries into the catalog.
 
@@ -817,7 +907,13 @@ def merge_extra_sources(
                 category, group_country = resolve_group(
                     entry.get("group"), valid_categories, country_index
                 )
-                country_code = country_from_entry(entry, country_codes, country_index) or group_country
+                if category == "other":
+                    category = infer_category_from_name(entry.get("name")) or "general"
+                country_code = (
+                    country_from_entry(entry, country_codes, country_index)
+                    or group_country
+                    or (default_countries or {}).get(source)
+                )
                 country = country_by_code.get(country_code) if country_code else None
                 language_code = None
                 if country:
@@ -1269,6 +1365,7 @@ def write_final_catalog(
     curation_info: dict[str, int] | None = None,
     merge_info: dict[str, int] | None = None,
     entries_by_source: dict[str, list[dict[str, Any]]] | None = None,
+    verified_info: dict[str, int] | None = None,
 ) -> None:
     for channel in channels:
         channel["streams"] = channel["streams"][: args.max_streams]
@@ -1325,6 +1422,11 @@ def write_final_catalog(
         print(
             f"curated: droppedChannels={curation_info['droppedChannels']} "
             f"droppedGeoChannels={curation_info['droppedGeoChannels']}"
+        )
+    if verified_info is not None:
+        print(
+            f"verified-only: droppedChannels={verified_info['droppedChannels']} "
+            f"droppedStreams={verified_info['droppedStreams']}"
         )
     if stats.get("sourceSummary"):
         print("per source (channels with at least one stream from source):")
@@ -1421,6 +1523,22 @@ def main() -> int:
     )
     parser.add_argument("--skip-extra-sources", action="store_true")
     parser.add_argument(
+        "--sources-only",
+        action="store_true",
+        help=(
+            "Build the catalog from the M3U playlists only. The iptv-org API is "
+            "used for category, country, and language metadata, never for channels."
+        ),
+    )
+    parser.add_argument(
+        "--verified-only",
+        action="store_true",
+        help=(
+            "After --health, keep only channels with an ok stream and only their "
+            "ok streams. Geo and dead channels are removed."
+        ),
+    )
+    parser.add_argument(
         "--health",
         default=None,
         help="Health report from tools/check_streams.py to merge into the catalog.",
@@ -1462,6 +1580,8 @@ def main() -> int:
         return os.path.join(args.snapshot_dir, name)
 
     names = ("channels", "streams", "categories", "countries", "languages", "logos", "feeds")
+    if args.sources_only:
+        names = ("categories", "countries", "languages")
     api = {
         name: fetch_json(
             f"{args.api_base}/{name}.json",
@@ -1471,20 +1591,32 @@ def main() -> int:
         for name in names
     }
 
-    catalog = build_catalog(
-        channels=api["channels"],
-        streams=api["streams"],
-        categories=api["categories"],
-        countries=api["countries"],
-        logos=api["logos"],
-        feeds=api["feeds"],
-        languages=api["languages"],
-        max_streams=candidate_streams,
-    )
+    if args.sources_only:
+        catalog: dict[str, Any] = {
+            "version": 1,
+            "generatedAt": "",
+            "stats": {},
+            "channels": [],
+        }
+    else:
+        catalog = build_catalog(
+            channels=api["channels"],
+            streams=api["streams"],
+            categories=api["categories"],
+            countries=api["countries"],
+            logos=api["logos"],
+            feeds=api["feeds"],
+            languages=api["languages"],
+            max_streams=candidate_streams,
+        )
 
     sources: list[tuple[str, str]] = []
+    default_countries: dict[str, str] = {}
     if not args.skip_extra_sources:
-        sources = list(EXTRA_SOURCES)
+        for source_id, source_url, default_country in SOURCES:
+            sources.append((source_id, source_url))
+            if default_country:
+                default_countries[source_id] = default_country
     if args.extra_source:
         for item in args.extra_source:
             if "=" not in item:
@@ -1511,6 +1643,7 @@ def main() -> int:
         countries=api["countries"],
         language_names=language_names,
         max_streams=candidate_streams,
+        default_countries=default_countries,
     )
 
     carry_info = 0
@@ -1541,6 +1674,10 @@ def main() -> int:
     if args.drop_dead:
         catalog["channels"], curation_info = drop_dead_channels(catalog["channels"])
 
+    verified_info = None
+    if args.verified_only:
+        catalog["channels"], verified_info = keep_verified_only(catalog["channels"])
+
     write_final_catalog(
         channels=catalog["channels"],
         categories=api["categories"],
@@ -1552,6 +1689,7 @@ def main() -> int:
         curation_info=curation_info,
         merge_info=merge_info,
         entries_by_source=entries_by_source,
+        verified_info=verified_info,
     )
     return 0
 
