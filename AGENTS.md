@@ -15,7 +15,11 @@ Peta direktori:
 
 | Path | Isi |
 | --- | --- |
-| `app/src/main/assets/channels.json.gzip` | katalog hasil generate (gzip deterministik), 11.789 channel / 15.873 stream / 7.636 terverifikasi |
+| `app/src/main/assets/channels.json.gzip` | katalog hasil generate (gzip deterministik), 2.3.0: 189 channel / 393 stream / 145 ok / 44 geo |
+| `tools/data/aura_channels.json` + `.sha256` | daftar channel Aura TV yang disimpan dan hash-nya, 323 entri |
+| `tools/fetch_aura_channels.py` | unduh + validasi daftar Aura, tulis `tools/data/*` |
+| `tools/aura_catalog.py` | petakan nama Aura ke katalog, tulis `build/aura-mapping.json` + kandidat probe |
+| `tools/test_aura_catalog.py` | unit test importer, pemetaan, kategori Aura, dan penolakan nama di luar daftar |
 | `tools/check_streams.py` | probe setiap stream sampai ada media yang bisa diunduh, output `build/health.json` |
 | `tools/test_fetch_channels.py` | unit test Python untuk parsing M3U, dedupe, dan penerapan health |
 | `.github/workflows/stream-health.yml` | probe 4 shard mingguan/manual, artifact health |
@@ -68,6 +72,39 @@ Aturan tetap dari pemilik repo:
   dan hanya muncul sebagai file sementara di runner.
 
 ## Fakta yang sudah diverifikasi
+
+- v2.3.0 memakai versionCode 10 dan versionName 2.3.0. Katalog dibatasi daftar channel Aura TV
+  (`https://raw.githubusercontent.com/luthpunk/aura-tv-assets/main/epg_channels.json`): 323
+  entri, grup SPORTS 127 / MOVIES 66 / MALAYSIA 50 / KIDS 42 / INDONESIA 38, sha256 berkas
+  `tools/data/aura_channels.json` `a051eb1e68ac0caf498cbdd860308de0d300cbd94e2d6f4374f2cf68a6908ea6`.
+  89 entri tidak punya `tvg_id`, jadi kolom itu boleh kosong; nama dan grup wajib berisi.
+  Endpoint stream Aura TV (`api.waktujeda.my.id/api/v1/channels`) menjawab 401 "Invalid device
+  id"; URL-nya tidak dipakai dan tidak ada upaya melewatinya.
+- Pemetaan 2.3.0 memakai `normalize_channel_name` dari `tools/fetch_channels.py`. Hasil:
+  189 cocok, 134 tidak ada (SPORTS 61/127, MOVIES 41/66, MALAYSIA 25/50, KIDS 32/42,
+  INDONESIA 30/38). Angka ini dikunci di `tools/test_aura_catalog.py` dan ditulis ke
+  `build/aura-mapping.json` (keys `totals`, `byGroup`, `unmatched`, `matches`).
+- `select_candidate` memilih satu channel per nama Aura dengan urutan: negara grup
+  (INDONESIA→ID, MALAYSIA→MY), health ok > geo > unknown, stream terbanyak, kode negara, id.
+  Contoh nyata: GTV grup INDONESIA memilih `id:gtv` (ID, geo), bukan GTV Mongolia yang ok;
+  TV 1 grup MALAYSIA memilih `id:tv1` (MY).
+- Kategori utama katalog 2.3.0: `aura-indonesia`, `aura-sports`, `aura-movies`, `aura-kids`,
+  `aura-malaysia`; kategori topik lama tetap ada sebagai kategori sekunder. `CatalogGroups`
+  (`data/CatalogGroups.kt`) memaksa urutan itu di `ChannelCatalog.categories` (dipakai strip
+  beranda, dialog kategori, dan daftar) dan menjadi label subjudul baris channel. Nama grup di
+  JSON stats tetap dari `compute_stats` (urut jumlah), jadi urutan layar tidak bergantung pada
+  urutan stats.
+- Probe penuh 2.3.0 (run 51913792629, 26 Desember 2026) memakai kandidat 189 channel /
+  393 stream dengan `max-streams=3`, `attempts=3`, 4 shard: 145 ok, 44 geo, 0 dead,
+  shard terlama 174,6 detik. `--drop-dead` tidak membuang channel. Katalog final
+  189 channel / 393 stream / 391 URL unik / 2 URL dipakai dua channel, aset
+  `channels.json.gzip` 24.714 byte.
+- Kandidat probe tidak di-commit: `tools/aura-probe-catalog.json.gz` dipakai hanya saat
+  dispatch lalu dihapus; berkas kandidat bisa dibuat ulang dengan `tools/aura_catalog.py`.
+- `CatalogAssetTest` 2.3.0 tidak lagi memakai batas 5.000 channel; batasnya 100..189 channel,
+  nama unik lintas negara, satu kategori Aura utama per channel, dan `stats.categories` wajib
+  memuat kelima grup. `AuraCatalogTest` (androidTest) mengunci hal yang sama dari aset dan
+  menambah screenshot `29-aura-category-order` serta `31-aura-channel-list`.
 
 - v2.0.0 memakai versionCode 7 dan versionName 2.0.0. APK release unsigned lokal
   4.145.968 byte, satu `classes.dex` 4.177.424 byte (terkompresi 1.981 byte di zip karena

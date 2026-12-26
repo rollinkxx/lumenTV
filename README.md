@@ -10,6 +10,52 @@ dibuka tanpa menunggu jaringan. Setiap stream diperiksa dengan probe nyata (tiga
 per stream) dan diberi status per stream: `ok`, `geo` (kemungkinan hidup tetapi dibatasi
 jaringan Indonesia), atau `dead`.
 
+## Katalog Aura TV v2.3.0
+
+Versi 2.3.0 memakai daftar channel aplikasi referensi Aura TV (`com.luthpunk.aurastream`)
+sebagai batas katalog. Daftar itu publik di
+`https://raw.githubusercontent.com/luthpunk/aura-tv-assets/main/epg_channels.json` dan berisi
+323 channel dalam lima grup: SPORTS 127, MOVIES 66, MALAYSIA 50, KIDS 42, INDONESIA 38.
+URL stream aplikasi itu tidak dipakai: endpoint `https://api.waktujeda.my.id/api/v1/channels`
+menjawab 401 "Invalid device id", jadi stream tetap memakai hasil probe LumenTV sendiri.
+
+- `tools/fetch_aura_channels.py` mengunduh daftar itu, memvalidasi bentuknya, lalu menyimpan
+  `tools/data/aura_channels.json` (30.768 byte) bersama `tools/data/aura_channels.sha256`.
+  Field `tvg_id` boleh kosong karena 89 dari 323 entri memang tidak punya EPG id; nama dan
+  grup wajib berisi teks dan grup wajib salah satu dari lima nilai di atas. Bentuk yang
+  berubah membuat skrip gagal dengan pesan jelas. `--check` membandingkan berkas lokal
+  dengan unduhan terbaru dan keluar dengan status 1 bila berubah.
+- `tools/aura_catalog.py` mencocokkan nama Aura ke katalog memakai `normalize_channel_name`
+  yang sama dengan pipeline 2.2.0, jadi `Cartoonito HD` menemukan `Cartoonito`. Hasil ukur:
+  189 cocok dan 134 tidak ada di katalog. Rincian per grup: SPORTS 61/127, MOVIES 41/66,
+  MALAYSIA 25/50, KIDS 32/42, INDONESIA 30/38. Angka ini ditulis ke `build/aura-mapping.json`
+  (berisi `matches`, `byGroup`, dan `unmatched` per grup) dan dikunci di unit test.
+- Nama yang tidak ada di katalog tidak dikarang. Kalau satu nama punya beberapa kandidat,
+  pemilihan deterministik memakai urutan: negara yang sesuai grup (INDONESIA→ID,
+  MALAYSIA→MY), status health ok > geo > unknown, jumlah stream terbanyak, lalu kode negara
+  dan id. Contoh: grup INDONESIA memilih `GTV` Indonesia yang geo, bukan GTV Mongolia yang ok.
+- Kandidat probe hanya berisi channel hasil pemetaan; channel katalog di luar daftar Aura
+  ditolak oleh `build_candidate_catalog`. Kategorinya `aura-indonesia`, `aura-sports`,
+  `aura-movies`, `aura-kids`, dan `aura-malaysia` sebagai kategori utama, sedangkan kategori
+  topik lama tetap tersimpan sebagai kategori sekunder.
+- Urutan kategori di layar mengikuti grup Aura (`CatalogGroups` di
+  `app/src/main/java/com/rollinkxx/lumentv/data/CatalogGroups.kt`), dan subjudul baris
+  channel memakai label grup (`Indonesia`, `Sports`, `Movies`, `Kids`, `Malaysia`).
+- Setelah probe penuh, katalog final berisi 189 channel dan 393 stream (391 URL unik,
+  2 URL dipakai dua channel): 145 ok, 44 geo, 0 dead. Tidak ada nama channel ganda, dan
+  setiap channel punya minimal satu stream ok atau geo.
+
+Perubahan angka dari 2.2.0:
+
+| Angka | v2.2.0 | v2.3.0 |
+| --- | --- | --- |
+| Channel | 10.345 | 189 |
+| Stream | 15.114 | 393 |
+| URL unik | 14.749 | 391 |
+| ok / geo / dead | 9.302 / 1.043 / 0 | 145 / 44 / 0 |
+| Kategori utama | 30 kategori topik | 5 grup Aura, kategori lama jadi sekunder |
+| Nama channel ganda | 0 | 0 |
+
 ## Kurasi channel v2.2.0
 
 Versi 2.2.0 tidak lagi menampilkan satu channel dua kali dan tidak menyimpan channel yang
@@ -112,9 +158,12 @@ penuh. Pemutar tetap penuh layar dengan bar atas dan bar bawah seperti versi seb
 | iptvid | `https://raw.githubusercontent.com/zafratambores/iptvid/main/samsi` | rangkuman playlist IPTV Indonesia, 295 entry |
 | iptv-indonesia | `https://raw.githubusercontent.com/yositapjani/iptv-indonesia/main/indonesia.m3u` | playlist Indonesia yang sudah dites tayang, 101 entry |
 | indonesia-master | `https://raw.githubusercontent.com/jablukbuluk86-art/iptv_indonesia_master.m3u/main/iptv_indonesia_master.m3u` | playlist master Indonesia, 1.402 entry |
+| Aura TV | `https://raw.githubusercontent.com/luthpunk/aura-tv-assets/main/epg_channels.json` | 323 nama channel dan EPG id dalam lima grup; hanya nama/grup yang dipakai, bukan URL stream |
 
-Semua URL di atas diperiksa mengembalikan HTTP 200 dengan isi playlist/JSON yang valid
-sebelum dipakai. Setiap stream di katalog menyimpan field `source`, dan setiap channel
+Daftar Aura TV adalah batas katalog sejak 2.3.0, bukan sumber stream: endpoint stream
+aplikasi itu (`api.waktujeda.my.id`) menolak tanpa device id, jadi stream tetap dari probe
+LumenTV. Semua URL di atas diperiksa mengembalikan HTTP 200 dengan isi playlist/JSON yang
+valid sebelum dipakai. Setiap stream di katalog menyimpan field `source`, dan setiap channel
 menyimpan sumber asalnya di `source`.
 
 Penggabungan memakai `tvg-id` yang dinormalisasi (akhiran kualitas seperti `@SD` dibuang)
@@ -264,6 +313,26 @@ Tanpa keempat variabel itu, build release tetap berhasil dan menghasilkan
 
 ## Regenerasi data channel
 
+### Alur 2.3.0 (katalog mengikuti daftar Aura TV)
+
+```bash
+python3 tools/fetch_aura_channels.py            # unduh + validasi, tulis tools/data/*
+python3 tools/aura_catalog.py                   # tulis build/aura-mapping.json + kandidat
+cp build/aura-candidate.json.gz tools/aura-probe-catalog.json.gz
+# dispatch stream-health.yml dengan catalog=tools/aura-probe-catalog.json.gz, 4 shard
+python3 tools/fetch_channels.py --from-catalog tools/aura-probe-catalog.json.gz \
+    --health build/health-merged.json --drop-dead --generated-at 2026-12-26
+rm tools/aura-probe-catalog.json.gz             # kandidat tidak ikut di PR
+```
+
+Langkah kedua memakai `--from-catalog` supaya id, urutan stream, dan kategori utama tidak
+berubah; hasil probe diterapkan per URL stream, channel tanpa ok/geo dibuang, lalu aset
+ditulis ulang. Probe penuh 2.3.0 (run 51913792629, 26 Desember 2026) memeriksa 189 channel
+dalam 4 shard, shard terlama 174,6 detik: 145 ok, 44 geo, 0 dead, jadi `--drop-dead` tidak
+membuang satu channel pun.
+
+### Alur 2.2.0 ke belakang
+
 Script `tools/fetch_channels.py` mengunduh semua sumber, lalu:
 
 1. Membuang stream yang URL-nya bukan http/https dengan akhiran `.m3u8`, `.mpd`, atau `.ts`.
@@ -298,7 +367,8 @@ python3 tools/fetch_channels.py --extra-source mysrc=https://example.com/list.m3
 Dengan `--snapshot-dir`, unduhan disimpan dan dipakai ulang, sehingga menjalankan ulang
 script pada snapshot dan laporan health yang sama menghasilkan byte identik.
 
-Hasil saat ini (probe penuh run 51819457388, 25 Desember 2026, tiga percobaan per stream):
+Hasil jalur penuh 2.2.0 (probe penuh run 51819457388, 25 Desember 2026, tiga percobaan per
+stream) — angka ini bukan angka 2.3.0 yang dibatasi daftar Aura:
 katalog kandidat hasil dedupe berisi 13.354 channel dan 19.683 stream dengan 19.144 URL unik;
 probe memberi 9.302 ok, 1.043 geo, dan 3.009 dead. Setelah channel dead dibuang, katalog
 final berisi 10.345 channel dan 15.114 stream dengan 14.749 URL unik. Semua channel final
@@ -369,12 +439,20 @@ izinkan pemasangan dari sumber tidak dikenal.
   URL, URL unik per channel, sumber stream, konsistensi health, ringkasan kategori/negara,
   urutan stabil, id unik), parsing field health, urutan stream terverifikasi, filter
   Terverifikasi (ok+geo) dan Indonesia, konsistensi status geo/dead per stream, channel
-  target Indonesia, serta logika indeks, pencarian, favorit/riwayat, dan pemilihan stream
-  cadangan. Untuk penanda lokal: recorder hanya menulis setelah 5 detik playback dan tidak
+  target Indonesia, satu kategori Aura utama per channel, urutan lima grup Aura di
+  `catalog.categories`, label grup di baris channel, serta logika indeks, pencarian,
+  favorit/riwayat, dan pemilihan stream cadangan. Untuk penanda lokal: recorder hanya menulis setelah 5 detik playback dan tidak
   menulis bila playback berhenti atau dibatalkan, encode/decode serta hapus penanda,
   kegagalan decode jatuh ke himpunan kosong, channel dengan penanda lokal tetap tampil di
   filter Terverifikasi dan diurutkan paling depan.
-- Unit test Python (`tools/test_fetch_channels.py`, `tools/test_check_streams.py`): parsing
+- Unit test Python (`tools/test_fetch_channels.py`, `tools/test_check_streams.py`,
+  `tools/test_aura_catalog.py`): validasi bentuk `epg_channels.json` (field wajib, `tvg_id`
+  boleh kosong, grup tak dikenal ditolak, daftar kosong ditolak), serialisasi kanonik dan
+  berkas sha256, angka 323/189/134 beserta rincian per grup pada data yang benar-benar
+  disimpan, pemilihan kandidat (negara grup menang, health lalu jumlah stream),
+  pelaporan nama yang tidak cocok per grup, kategori Aura sebagai kategori utama, penggabungan
+  nama kembar, penolakan channel di luar daftar Aura, dan penulisan laporan + kandidat.
+  Ditambah: parsing
   M3U beserta header `EXTVLCOPT`, pemetaan `group-title` ke kategori/negara, dedupe dan
   pembatasan 3 stream saat penggabungan sumber, klasifikasi geo/dead, per-source summary,
   normalisasi nama dan pengelompokan nama+negara, penggabungan stream/URL/kategori/logo/
@@ -403,8 +481,13 @@ izinkan pemasangan dari sumber tidak dikenal.
   sekaligus memeriksa penanda lokal. Kategori dibuka lewat strip di TV dan lewat dialog
   Pilih Kategori di HP; `BROWSE_HEADER`, `CHANNEL_TILE`, `CATEGORY_PILL`, dan
   `RELOAD_PLAYLIST` adalah tag stabil untuk header, baris channel, pil jumlah, dan tombol
-  muat ulang. Test fungsional memakai media lokal `androidTest/assets`; hanya
-  `RealStreamPlaybackTest` yang menyentuh jaringan.
+  muat ulang. `AuraCatalogTest` menambah bukti 2.3.0: aset hanya memuat channel bergrup Aura,
+  tidak ada nama ganda, dialog Pilih Kategori mengurutkan Indonesia/Sports/Movies/Kids/
+  Malaysia lebih dulu (screenshot `29-aura-category-order`), daftar channel menampilkan label
+  grup dan pil jumlah server yang cocok dengan jumlah stream katalog (screenshot
+  `31-aura-channel-list`), dan `ChannelCurationTest` menyimpan bukti baris dengan pil server
+  serta baris geo (`30-curated-rows-server-and-geo`). Test fungsional memakai media lokal
+  `androidTest/assets`; hanya `RealStreamPlaybackTest` yang menyentuh jaringan.
 
 ## CI
 
@@ -453,6 +536,9 @@ Catatan dispatch: `workflow_dispatch` bisa dijalankan dari branch fitur dengan
   dengan jaringan pengguna; channel bertanda `geo` bisa saja hidup normal di Indonesia.
 - Sejak 2.2.0 channel tanpa satu pun stream ok atau geo dibuang dari katalog, jadi channel
   yang sedang mati tidak lagi muncul di toggle Semua. Channel geo tetap ada.
+- Sejak 2.3.0 katalog dibatasi daftar channel Aura TV, jadi 134 nama Aura yang tidak punya
+  padanan di katalog lama tidak muncul dan channel di luar daftar itu tidak lagi ditampilkan.
+  Daftar Aura juga tidak berisi EPG, sehingga subjudul baris tetap berisi negara dan grup.
 - Banyak stream memakai HTTP biasa, sehingga manifest mengizinkan cleartext traffic. Ini
   konsekuensi memutar channel gratis, bukan pilihan untuk aplikasi produksi umum.
 - Tidak ada EPG, login, iklan, analytics, background playback, atau pengaturan parental.

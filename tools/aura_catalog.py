@@ -163,6 +163,7 @@ def build_candidate_catalog(
     generated_at: str,
     max_streams: int = 3,
     source_categories: list[dict[str, Any]] | None = None,
+    source_countries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the probe candidate: only matched Aura channels, Aura group first.
 
@@ -220,7 +221,7 @@ def build_candidate_catalog(
         categories.append({"id": str(item["id"]), "name": str(item.get("name") or item["id"])})
         known.add(str(item["id"]))
 
-    stats = compute_stats(merged, categories, [])
+    stats = compute_stats(merged, categories, list(source_countries or []))
     return {
         "version": 1,
         "generatedAt": generated_at,
@@ -237,6 +238,7 @@ def write_outputs(
     generated_at: str,
     max_streams: int = 3,
     source_categories: list[dict[str, Any]] | None = None,
+    source_countries: list[dict[str, Any]] | None = None,
     source_url: str = fa.AURA_URL,
 ) -> dict[str, Any]:
     records = match_aura_channels(aura_entries, catalog_channels)
@@ -247,6 +249,7 @@ def write_outputs(
         generated_at=generated_at,
         max_streams=max_streams,
         source_categories=source_categories,
+        source_countries=source_countries,
     )
 
     report = {
@@ -293,6 +296,7 @@ def main() -> int:
         generated_at=generated_at,
         max_streams=args.max_streams,
         source_categories=(catalog.get("stats") or {}).get("categories") or [],
+        source_countries=(catalog.get("stats") or {}).get("countries") or [],
     )
 
     totals = summary["totals"]
