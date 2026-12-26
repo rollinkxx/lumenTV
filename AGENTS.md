@@ -98,7 +98,7 @@ Aturan tetap dari pemilik repo:
   393 stream dengan `max-streams=3`, `attempts=3`, 4 shard: 145 ok, 44 geo, 0 dead,
   shard terlama 174,6 detik. `--drop-dead` tidak membuang channel. Katalog final
   189 channel / 393 stream / 391 URL unik / 2 URL dipakai dua channel, aset
-  `channels.json.gzip` 24.714 byte.
+  `channels.json.gzip` 24.722 byte.
 - Kandidat probe tidak di-commit: `tools/aura-probe-catalog.json.gz` dipakai hanya saat
   dispatch lalu dihapus; berkas kandidat bisa dibuat ulang dengan `tools/aura_catalog.py`.
 - `CatalogAssetTest` 2.3.0 tidak lagi memakai batas 5.000 channel; batasnya 100..189 channel,
